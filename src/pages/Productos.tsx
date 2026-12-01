@@ -700,6 +700,18 @@ export default function Productos({
                                                                     <Copy className="w-3 h-3" /> Posible duplicado
                                                                 </button>
                                                             )}
+                                                            {/* 2026-11-23: en el celular la columna Acciones queda fuera de la pantalla;
+                                                                Editar y Eliminar se repiten aquí, al lado del nombre, siempre visibles. */}
+                                                            <div className="flex gap-2 mt-2 lg:hidden">
+                                                                <button type="button" onClick={e => { e.stopPropagation(); handleEdit(producto); }}
+                                                                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                                                                    <Edit2 className="w-4 h-4" /> Editar
+                                                                </button>
+                                                                <button type="button" onClick={e => { e.stopPropagation(); handleDelete(producto.id); }}
+                                                                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-rose-300 bg-white text-sm font-bold text-rose-700 dark:border-rose-500/50 dark:bg-slate-900 dark:text-rose-300">
+                                                                    <Trash2 className="w-4 h-4" /> Eliminar
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </td>
@@ -714,7 +726,7 @@ export default function Productos({
                                                     {cb > 0 ? <span className="font-bold text-slate-900 dark:text-white">{formatCurrency(cb)}</span> : <span className="text-slate-400">—</span>}
                                                     {/* Cómo se compra (2026-11-23): paca/unidad, precio del proveedor y a quién */}
                                                     {mp ? (
-                                                        <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mt-0.5 whitespace-nowrap">
+                                                        <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
                                                             {(mp.cantidadEmbalaje || 1) > 1
                                                                 ? <>{mp.tipoEmbalaje && mp.tipoEmbalaje !== 'unidad' ? mp.tipoEmbalaje : 'Paca'} x{mp.cantidadEmbalaje} · {formatCurrency(mp.precioCosto)}</>
                                                                 : <>Por unidad · {formatCurrency(mp.precioCosto)}</>}
