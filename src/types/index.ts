@@ -1356,6 +1356,8 @@ export interface NominaItem {
   diasVinoManual?: string[];       // fechas que se marcaron "sí vino" aunque no presionó "Llegué"
   diasDobleTurno?: string[];       // fechas en que hizo doble turno (ya sumadas en valorBruto)
   valorDobleTurno?: number;        // lo que se pagó por cada doble turno
+  /** Días con otro cargo (ej. hizo de panadero): el valor del día reemplaza el normal; `extra` = diferencia sumada */
+  diasReemplazo?: { fecha: string; valorDia: number; motivo: string; extra: number }[];
   gastoId?: string;                // gasto creado al pagar a esta trabajadora
   fechaPago?: string;              // día en que se le guardó el pago individual
   origenesPago?: NominaOrigenPago[]; // de qué caja o bóveda salió la plata, cuando se pagó a esta persona sola
