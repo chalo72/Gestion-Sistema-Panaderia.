@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Trash2 } from 'lucide-react';
 import { generateUUID } from '@/lib/safe-utils';
-import { diferenciaReemplazo, type DiaReemplazo } from '@/lib/dias-reemplazo';
+import { montoQueSeSuma, type DiaReemplazo } from '@/lib/dias-reemplazo';
 
 const DIA_CORTO = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const etiquetaFecha = (f: string) => {
@@ -49,7 +49,7 @@ export function DiasReemplazo({
         <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
           Días con otro cargo (ej. hizo de panadero)
           <span className="block text-[10px] font-normal text-gray-500 dark:text-gray-400">
-            El valor de ese día reemplaza su día normal ({formatCurrency(valorDiaNormal)}). Solo se suma la diferencia.
+            Su día normal ({formatCurrency(valorDiaNormal)}) se paga igual y aparte se suma el monto que anotes.
           </span>
         </span>
         {!soloLectura && !abierto && (
@@ -61,11 +61,11 @@ export function DiasReemplazo({
       {reemplazos.length > 0 && (
         <ul className="space-y-1">
           {reemplazos.map(r => {
-            const dif = diferenciaReemplazo(r.valorDia, valorDiaNormal);
+            const dif = montoQueSeSuma(r.valorDia);
             return (
               <li key={r.id} className="flex items-center justify-between gap-2 text-xs rounded-md bg-emerald-50 dark:bg-emerald-900/20 px-2 py-1">
                 <span className="text-gray-800 dark:text-gray-100">
-                  <b>{etiquetaFecha(r.fecha)}</b> · {r.motivo} · día a <b>{formatCurrency(r.valorDia)}</b>
+                  <b>{etiquetaFecha(r.fecha)}</b> · {r.motivo}
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
                   <b className="text-emerald-700 dark:text-emerald-300">+{formatCurrency(dif)}</b>
@@ -86,7 +86,7 @@ export function DiasReemplazo({
             <input type="date" value={fecha} min={inicio} max={fin} onChange={e => setFecha(e.target.value)}
               className="mt-0.5 w-full h-9 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm" />
           </label>
-          <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Se le paga ese día
+          <label className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Monto que se suma
             <input type="text" inputMode="numeric" value={valor} placeholder="35000" onChange={e => setValor(e.target.value.replace(/\D/g, ''))}
               className="mt-0.5 w-full h-9 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm text-right" />
           </label>
@@ -96,7 +96,7 @@ export function DiasReemplazo({
           </label>
           {valorNum > 0 && (
             <p className="col-span-2 text-xs text-gray-700 dark:text-gray-200">
-              Ese día se le paga {formatCurrency(valorNum)} en vez de {formatCurrency(valorDiaNormal)}: se suman <b>{formatCurrency(diferenciaReemplazo(valorNum, valorDiaNormal))}</b>.
+              Ese día se le paga su día normal ({formatCurrency(valorDiaNormal)}) y aparte se suman <b>{formatCurrency(montoQueSeSuma(valorNum))}</b>.
             </p>
           )}
           <button type="button" onClick={() => setAbierto(false)} className="h-9 rounded-lg border border-gray-300 dark:border-gray-700 text-sm font-semibold">Cancelar</button>

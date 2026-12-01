@@ -1,8 +1,7 @@
 /**
- * Días de reemplazo (2026-12-01, pedido de Gonzalo): el ayudante a veces hace de panadero
- * (no vino el panadero). Ese día se le paga con otro valor (ej. $35.000) que REEMPLAZA su
- * día normal (ej. $20.000), no se suma encima: en la quincena entra solo la diferencia
- * ($15.000) y el día cuenta como que sí vino.
+ * Días con otro cargo (2026-12-01, pedido de Gonzalo): el ayudante a veces hace de panadero
+ * (no vino el panadero). Ese día se le paga su día normal y APARTE se le suma el monto que
+ * Gonzalo anota (ej. $35.000 completos). El día cuenta como que sí vino.
  *
  * Se guarda en este aparato y en la nube (respaldo compartido) para anotarlo el mismo día.
  */
@@ -14,7 +13,7 @@ export interface DiaReemplazo {
   id: string;
   trabajadorId: string;
   fecha: string;      // YYYY-MM-DD
-  valorDia: number;   // lo que se paga ESE día (reemplaza el valor normal)
+  valorDia: number;   // monto que se SUMA ese día, aparte de su día normal
   motivo: string;     // ej. «hizo de panadero»
   creado: string;
 }
@@ -48,11 +47,14 @@ export function reemplazosDeQuincena(lista: DiaReemplazo[], trabajadorId: string
   return [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
-/** Lo que se suma a la quincena: valor del día de reemplazo − valor del día normal (nunca negativo). */
-export function diferenciaReemplazo(valorDiaReemplazo: number, valorDiaNormal: number): number {
-  return Math.max(0, Math.round((Number(valorDiaReemplazo) || 0) - (Number(valorDiaNormal) || 0)));
+/**
+ * Lo que se suma a la quincena por ese día: el monto COMPLETO que anotó Gonzalo
+ * (2026-12-01: "le pagamos su día normal y aparte le sumamos los 35.000").
+ */
+export function montoQueSeSuma(monto: number): number {
+  return Math.max(0, Math.round(Number(monto) || 0));
 }
 
-export function totalReemplazos(reemplazos: DiaReemplazo[], valorDiaNormal: number): number {
-  return reemplazos.reduce((s, r) => s + diferenciaReemplazo(r.valorDia, valorDiaNormal), 0);
+export function totalReemplazos(reemplazos: DiaReemplazo[]): number {
+  return reemplazos.reduce((s, r) => s + montoQueSeSuma(r.valorDia), 0);
 }

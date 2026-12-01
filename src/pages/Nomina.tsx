@@ -16,7 +16,7 @@ import { clasificarCreditoNomina, entraSoloEnNomina, nuevoEvento, conEvento, ult
 import { OrigenCredito, HistorialCredito, PosponerCredito } from '@/components/nomina/HistorialCredito';
 import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
-import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, diferenciaReemplazo, type DiaReemplazo } from '@/lib/dias-reemplazo';
+import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, montoQueSeSuma, type DiaReemplazo } from '@/lib/dias-reemplazo';
 import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
 import type {
@@ -749,8 +749,8 @@ export default function Nomina({
       const dobles = doblesDe(t.id).filter(f => an.dias.some(d => d.fecha === f && d.vino)).sort();
       const vDoble = Math.max(0, valorDoble[t.id] || valorDia);
       const montoDoble = Math.round(dobles.length * vDoble);
-      // El valor del día con otro cargo reemplaza el día normal: entra solo la diferencia
-      const montoReemplazos = totalReemplazos(reemplazosT, valorDia);
+      // Día con otro cargo: su día normal se paga igual y APARTE se suma el monto anotado completo
+      const montoReemplazos = totalReemplazos(reemplazosT);
       const valorBruto = Math.max(0, valorBrutoCalculado - montoDiasMenos + montoDiasExtra + montoDoble + montoReemplazos + (ajustes[t.id] ?? 0));
       const credActivos = creditosTrabajadores.filter(
         c => c.trabajadorId === t.id && c.estado === 'activo' && c.saldo > 0 && entraEnEstaNomina(c)
@@ -785,7 +785,7 @@ export default function Nomina({
         diasMenos: diasMenosAplicados, diasExtra: diasExtraAplicados,
         diasVinoManual: an.dias.filter(d => d.marcado).map(d => d.fecha),
         ...(dobles.length > 0 ? { diasDobleTurno: dobles, valorDobleTurno: vDoble } : {}),
-        ...(reemplazosT.length > 0 ? { diasReemplazo: reemplazosT.map(r => ({ fecha: r.fecha, valorDia: r.valorDia, motivo: r.motivo, extra: diferenciaReemplazo(r.valorDia, valorDia) })) } : {}),
+        ...(reemplazosT.length > 0 ? { diasReemplazo: reemplazosT.map(r => ({ fecha: r.fecha, valorDia: r.valorDia, motivo: r.motivo, extra: montoQueSeSuma(r.valorDia) })) } : {}),
         trabajadorId: t.id, trabajadorNombre: t.nombre, salarioBase: t.salarioBase,
         diasTrabajados, totalDiasPeriodo: diasPeriodo.length, valorBruto,
         descuentos: descuentosConExtra, totalDescuentos, valorNeto: Math.max(0, valorBruto - totalDescuentos),
@@ -828,7 +828,7 @@ export default function Nomina({
     return (<>
       {(i.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => (
         <div key={r.fecha} className="flex justify-between text-emerald-700 dark:text-emerald-400">
-          <span>+ {NOMBRE_DIA_CORTO[diaSemana(r.fecha)]} {Number(r.fecha.slice(8, 10))}: {r.motivo} (día a {formatCurrency(r.valorDia)} en vez de {formatCurrency(vDia)})</span>
+          <span>+ {NOMBRE_DIA_CORTO[diaSemana(r.fecha)]} {Number(r.fecha.slice(8, 10))}: {r.motivo} (aparte de su día normal)</span>
           <span className="font-semibold">+{formatCurrency(r.extra)}</span>
         </div>
       ))}
@@ -1399,7 +1399,7 @@ export default function Nomina({
     <table>
       <tr><td style="padding:6px 8px">Días</td><td style="padding:6px 8px;text-align:right">${item.diasTrabajados}/${item.totalDiasPeriodo}</td></tr>
       ${textoDobleTurno(item) ? `<tr><td style="padding:6px 8px;color:#b45309;font-weight:700">${escapeHtml(textoDobleTurno(item))}</td><td style="padding:6px 8px;text-align:right;color:#b45309;font-weight:700">+${formatCurrency(montoDobleTurno(item))}</td></tr>` : ''}
-      ${(item.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => `<tr><td style="padding:6px 8px;color:#047857;font-weight:700">${escapeHtml(`${r.fecha.slice(8, 10)}/${r.fecha.slice(5, 7)} · ${r.motivo} (día a ${formatCurrency(r.valorDia)})`)}</td><td style="padding:6px 8px;text-align:right;color:#047857;font-weight:700">+${formatCurrency(r.extra)}</td></tr>`).join('')}
+      ${(item.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => `<tr><td style="padding:6px 8px;color:#047857;font-weight:700">${escapeHtml(`${r.fecha.slice(8, 10)}/${r.fecha.slice(5, 7)} · ${r.motivo} (aparte de su día normal)`)}</td><td style="padding:6px 8px;text-align:right;color:#047857;font-weight:700">+${formatCurrency(r.extra)}</td></tr>`).join('')}
       <tr><td style="padding:6px 8px">Sueldo a recibir</td><td style="padding:6px 8px;text-align:right">${formatCurrency(item.valorBruto)}</td></tr>
       ${descs}
       <tr><td style="padding:8px;font-weight:900">Le pagamos</td><td style="padding:8px;text-align:right;font-weight:900;font-size:18px">${formatCurrency(item.valorNeto)}</td></tr>
