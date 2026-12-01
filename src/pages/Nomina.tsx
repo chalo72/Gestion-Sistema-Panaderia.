@@ -16,6 +16,8 @@ import { clasificarCreditoNomina, entraSoloEnNomina, nuevoEvento, conEvento, ult
 import { OrigenCredito, HistorialCredito, PosponerCredito } from '@/components/nomina/HistorialCredito';
 import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
+import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, diferenciaReemplazo, type DiaReemplazo } from '@/lib/dias-reemplazo';
+import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
 import type {
   Trabajador, RegistroAsistencia, CreditoTrabajador, PagoCredito,
@@ -523,6 +525,40 @@ export default function Nomina({
   const [diasVino, setDiasVino] = useState<Record<string, string[]>>({});
   // Días en que hizo doble turno, por trabajadora. Cada uno suma "valor del doble turno" al pago.
   const [diasDoble, setDiasDoble] = useState<Record<string, string[]>>({});
+  // Días con otro cargo (ej. el ayudante hizo de panadero), 2026-12-01: guardados aquí y en la nube.
+  const [reemplazos, setReemplazos] = useState<DiaReemplazo[]>(() => leerReemplazos());
+  useEffect(() => {
+    let vivo = true;
+    const traerDeNube = () => {
+      void db.getBackup(RESPALDO_REEMPLAZOS).then((remoto: unknown) => {
+        if (!vivo || !Array.isArray(remoto)) return;
+        const lista = remoto.filter(esReemplazoValido);
+        guardarReemplazosLocal(lista);
+        setReemplazos(lista);
+      }).catch(() => { /* sin nube: queda lo de este aparato */ });
+    };
+    if (localStorage.getItem(CLAVE_REEMPLAZOS) === null) traerDeNube();
+    const alCambiarEnNube = (e: Event) => {
+      if ((e as CustomEvent<{ table?: string }>).detail?.table === RESPALDO_REEMPLAZOS) traerDeNube();
+    };
+    window.addEventListener('nexus-realtime-change', alCambiarEnNube);
+    return () => { vivo = false; window.removeEventListener('nexus-realtime-change', alCambiarEnNube); };
+  }, []);
+  const guardarReemplazo = useCallback((cambio: { agregar?: DiaReemplazo; quitarId?: string }) => {
+    setReemplazos(prev => {
+      let lista = prev.filter(r => r.id !== cambio.quitarId);
+      if (cambio.agregar) {
+        const a = cambio.agregar;
+        // Un solo registro por persona y día: el nuevo reemplaza al anterior
+        lista = [...lista.filter(r => !(r.trabajadorId === a.trabajadorId && r.fecha === a.fecha)), a];
+      }
+      guardarReemplazosLocal(lista);
+      void db.saveBackup(RESPALDO_REEMPLAZOS, lista).catch(() => {
+        toast.message('Quedó guardado en este aparato; no se pudo sincronizar con los demás.');
+      });
+      return lista;
+    });
+  }, []);
   // Créditos de quincenas pasadas (llegaron tarde) que Gonzalo decidió cobrar en ESTA nómina
   const [cobrarAhora, setCobrarAhora] = useState<Set<string>>(() => new Set());
   // Trabajadora cuyo calendario está en modo "marcar doble turno"
@@ -675,7 +711,10 @@ export default function Nomina({
   const itemsVivos = useMemo((): (NominaItem & { _totalMins: number; _diasFaltados: number })[] => {
     return trabajadoresActivos.map(t => {
       // Asistencia real + días marcados "sí vino" a mano + salidas olvidadas completadas con su horario
-      const an = analizarDias(t, diasPeriodo, asistenciaMap, diasVino[t.id] ?? [], horasHabituales[t.id], hoyLocal, notasPeriodo.get(t.id));
+      // Días con otro cargo (hizo de panadero…): ese día sí vino
+      const reemplazosT = reemplazosDeQuincena(reemplazos, t.id, rango.inicio, rango.fin);
+      const marcadosVino = [...new Set([...(diasVino[t.id] ?? []), ...reemplazosT.map(r => r.fecha)])];
+      const an = analizarDias(t, diasPeriodo, asistenciaMap, marcadosVino, horasHabituales[t.id], hoyLocal, notasPeriodo.get(t.id));
       const diasTrabajados = an.dias.filter(d => d.vino).length;
       const totalMins = an.dias.reduce((s, d) => s + d.mins, 0);
 
@@ -710,7 +749,9 @@ export default function Nomina({
       const dobles = doblesDe(t.id).filter(f => an.dias.some(d => d.fecha === f && d.vino)).sort();
       const vDoble = Math.max(0, valorDoble[t.id] || valorDia);
       const montoDoble = Math.round(dobles.length * vDoble);
-      const valorBruto = Math.max(0, valorBrutoCalculado - montoDiasMenos + montoDiasExtra + montoDoble + (ajustes[t.id] ?? 0));
+      // El valor del día con otro cargo reemplaza el día normal: entra solo la diferencia
+      const montoReemplazos = totalReemplazos(reemplazosT, valorDia);
+      const valorBruto = Math.max(0, valorBrutoCalculado - montoDiasMenos + montoDiasExtra + montoDoble + montoReemplazos + (ajustes[t.id] ?? 0));
       const credActivos = creditosTrabajadores.filter(
         c => c.trabajadorId === t.id && c.estado === 'activo' && c.saldo > 0 && entraEnEstaNomina(c)
       );
@@ -744,6 +785,7 @@ export default function Nomina({
         diasMenos: diasMenosAplicados, diasExtra: diasExtraAplicados,
         diasVinoManual: an.dias.filter(d => d.marcado).map(d => d.fecha),
         ...(dobles.length > 0 ? { diasDobleTurno: dobles, valorDobleTurno: vDoble } : {}),
+        ...(reemplazosT.length > 0 ? { diasReemplazo: reemplazosT.map(r => ({ fecha: r.fecha, valorDia: r.valorDia, motivo: r.motivo, extra: diferenciaReemplazo(r.valorDia, valorDia) })) } : {}),
         trabajadorId: t.id, trabajadorNombre: t.nombre, salarioBase: t.salarioBase,
         diasTrabajados, totalDiasPeriodo: diasPeriodo.length, valorBruto,
         descuentos: descuentosConExtra, totalDescuentos, valorNeto: Math.max(0, valorBruto - totalDescuentos),
@@ -751,7 +793,7 @@ export default function Nomina({
         _diasFaltados: diasFaltados,
       };
     });
-  }, [trabajadoresActivos, asistenciaMap, creditosTrabajadores, diasPeriodo, rango.fin, ajustes, cobroExtra, diasMenos, diasExtra, diasDoble, doblesDe, valorDoble, valorDiaEdit, diasVino, horasHabituales, hoyLocal, parciales, modoCalculo, notasPeriodo, entraEnEstaNomina]);
+  }, [trabajadoresActivos, asistenciaMap, creditosTrabajadores, diasPeriodo, rango.inicio, rango.fin, reemplazos, ajustes, cobroExtra, diasMenos, diasExtra, diasDoble, doblesDe, valorDoble, valorDiaEdit, diasVino, horasHabituales, hoyLocal, parciales, modoCalculo, notasPeriodo, entraEnEstaNomina]);
 
   // Cada trabajadora se paga por separado: las ya pagadas quedan "congeladas" tal como se guardaron;
   // las demás siguen calculándose en vivo.
@@ -781,8 +823,15 @@ export default function Nomina({
     const base = i.valorBase ?? i.valorBruto;
     const nDoble = i.diasDobleTurno?.length ?? 0;
     const mDoble = Math.round(nDoble * (i.valorDobleTurno ?? vDia));
-    const otro = i.valorBruto - (base - mMenos + mExtra + mDoble);
+    const mReemplazo = (i.diasReemplazo ?? []).reduce((s, r) => s + (r.extra || 0), 0);
+    const otro = i.valorBruto - (base - mMenos + mExtra + mDoble + mReemplazo);
     return (<>
+      {(i.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => (
+        <div key={r.fecha} className="flex justify-between text-emerald-700 dark:text-emerald-400">
+          <span>+ {NOMBRE_DIA_CORTO[diaSemana(r.fecha)]} {Number(r.fecha.slice(8, 10))}: {r.motivo} (día a {formatCurrency(r.valorDia)} en vez de {formatCurrency(vDia)})</span>
+          <span className="font-semibold">+{formatCurrency(r.extra)}</span>
+        </div>
+      ))}
       {mMenos > 0 && (
         <div className="flex justify-between text-rose-600 dark:text-rose-400">
           <span>− {i.diasMenos} {i.diasMenos === 1 ? 'día' : 'días'} que no vino ({formatCurrency(vDia)} c/u)</span>
@@ -1350,6 +1399,7 @@ export default function Nomina({
     <table>
       <tr><td style="padding:6px 8px">Días</td><td style="padding:6px 8px;text-align:right">${item.diasTrabajados}/${item.totalDiasPeriodo}</td></tr>
       ${textoDobleTurno(item) ? `<tr><td style="padding:6px 8px;color:#b45309;font-weight:700">${escapeHtml(textoDobleTurno(item))}</td><td style="padding:6px 8px;text-align:right;color:#b45309;font-weight:700">+${formatCurrency(montoDobleTurno(item))}</td></tr>` : ''}
+      ${(item.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => `<tr><td style="padding:6px 8px;color:#047857;font-weight:700">${escapeHtml(`${r.fecha.slice(8, 10)}/${r.fecha.slice(5, 7)} · ${r.motivo} (día a ${formatCurrency(r.valorDia)})`)}</td><td style="padding:6px 8px;text-align:right;color:#047857;font-weight:700">+${formatCurrency(r.extra)}</td></tr>`).join('')}
       <tr><td style="padding:6px 8px">Sueldo a recibir</td><td style="padding:6px 8px;text-align:right">${formatCurrency(item.valorBruto)}</td></tr>
       ${descs}
       <tr><td style="padding:8px;font-weight:900">Le pagamos</td><td style="padding:8px;text-align:right;font-weight:900;font-size:18px">${formatCurrency(item.valorNeto)}</td></tr>
@@ -2160,6 +2210,17 @@ export default function Nomina({
                         </div>
                       );
                     })()}
+                    <DiasReemplazo
+                      trabajadorId={item.trabajadorId}
+                      inicio={rango.inicio} fin={rango.fin} hoy={hoyLocal}
+                      valorDiaNormal={item.valorDia ?? Math.round(item.salarioBase / 30)}
+                      reemplazos={estaPageada
+                        ? (item.diasReemplazo ?? []).map(r => ({ id: r.fecha, trabajadorId: item.trabajadorId, fecha: r.fecha, valorDia: r.valorDia, motivo: r.motivo, creado: '' }))
+                        : reemplazosDeQuincena(reemplazos, item.trabajadorId, rango.inicio, rango.fin)}
+                      onGuardar={guardarReemplazo}
+                      formatCurrency={formatCurrency}
+                      soloLectura={estaPageada}
+                    />
                     {!estaPageada && (
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-xs text-gray-400">+ Ajuste manual ($, otro motivo)</span>

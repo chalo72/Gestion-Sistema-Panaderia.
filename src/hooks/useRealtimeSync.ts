@@ -38,6 +38,7 @@ import { supabaseDB, flushSyncOutbox } from '@/lib/supabase-sync-bridge';
 import { db, localAdapter } from '@/lib/database';
 import { mergeHydrateItem, timestampDeDoc, esCajaRevivida, valoresIguales, enLotes, creditoAtrasado } from '@/lib/sync-merge-local-gana';
 import { RESPALDOS_HORARIO } from '@/lib/horario-tienda';
+import { RESPALDO_REEMPLAZOS } from '@/lib/dias-reemplazo';
 import { hoyLocal, ymdLocal } from '@/lib/fecha-local';
 import { tieneEventosNuevos } from '@/lib/historial-credito';
 import { leerLapidasNube, borradoSegunNube, type LapidasNube } from '@/lib/lapidas-nube';
@@ -70,7 +71,7 @@ const borrarSoloLocal = (tabla: string) => async (id: string) => {
 const noBorrar = async () => {};
 
 /** Filas de la tabla configuracion que se comparten entre aparatos por este hook. */
-export const RESPALDOS_COMPARTIDOS: readonly string[] = ['formulaciones_data', 'modelosPan_data', 'cajas_config', ...Object.values(RESPALDOS_HORARIO)];
+export const RESPALDOS_COMPARTIDOS: readonly string[] = ['formulaciones_data', 'modelosPan_data', 'cajas_config', ...Object.values(RESPALDOS_HORARIO), RESPALDO_REEMPLAZOS];
 
 /** ¿El registro trae su propia hora de "último cambio"? (no cuenta la de creación) */
 const tieneHoraDeCambio = (d: any) =>
