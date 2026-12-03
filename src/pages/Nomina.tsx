@@ -372,7 +372,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
             <ul className="max-h-32 overflow-auto space-y-0.5">
               {[...movimientos].reverse().map(p => (
                 <li key={p.id} className={`flex justify-between gap-2 text-[11px] ${(Number(p.monto) || 0) > 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                  <span className="truncate">{p.nota || p.fecha}</span>
+                  <span className="break-words min-w-0">{p.nota || p.fecha}</span>
                   <span className="font-bold shrink-0">{(Number(p.monto) || 0) > 0 ? `-${formatCurrency(p.monto)}` : 'No se cobró'}</span>
                 </li>
               ))}
@@ -390,7 +390,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             {isProducto && <ShoppingBag className="w-3.5 h-3.5 text-orange-500 shrink-0" />}
-            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 break-words min-w-0">
               {c.descripcion || (isProducto ? 'Consumo de productos' : 'Préstamo')}
             </p>
           </div>
@@ -459,7 +459,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
             <ul className="max-h-28 overflow-auto space-y-0.5 border-t border-black/5 pt-1">
               {[...movimientos].reverse().slice(0, 8).map(p => (
                 <li key={p.id} className={`flex justify-between gap-2 text-[11px] ${(Number(p.monto) || 0) > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
-                  <span className="truncate">{p.nota || p.fecha}</span>
+                  <span className="break-words min-w-0">{p.nota || p.fecha}</span>
                   <span className="font-bold shrink-0">{(Number(p.monto) || 0) > 0 ? `-${formatCurrency(p.monto)}` : 'No se cobró'}</span>
                 </li>
               ))}
@@ -2358,13 +2358,13 @@ export default function Nomina({
                       )}
                       {item.descuentos.map((d, idx) => (
                         <div key={idx} className="flex justify-between text-rose-600 dark:text-rose-400">
-                          <span className="truncate pr-2">− {d.concepto}</span>
+                          <span className="break-words min-w-0 pr-2">− {d.concepto}</span>
                           <span className="font-semibold shrink-0">-{formatCurrency(d.monto)}</span>
                         </div>
                       ))}
                       {(item.pendientes ?? []).map((p, idx) => (
                         <div key={idx} className="flex justify-between text-amber-600 dark:text-amber-400 text-xs">
-                          <span className="truncate pr-2">Después de esta quincena todavía debe: {p.concepto}</span>
+                          <span className="break-words min-w-0 pr-2">Después de esta quincena todavía debe: {p.concepto}</span>
                           <span className="font-bold shrink-0">{formatCurrency(p.saldo)}</span>
                         </div>
                       ))}
@@ -2601,7 +2601,7 @@ export default function Nomina({
                   {deudas.map(({ c, cruce }) => (
                     <div key={c.id} className="text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-gray-800 dark:text-gray-200 truncate">
+                        <span className="font-semibold text-gray-800 dark:text-gray-200 break-words min-w-0">
                           {c.descripcion || (esConsumoProductos(c) ? 'Consumo de productos' : 'Préstamo')}
                           <span className="ml-1 text-xs font-normal text-gray-500">({c.fecha})</span>
                         </span>
@@ -2732,7 +2732,7 @@ export default function Nomina({
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                           <div className="flex items-center gap-1.5">
                             {isProducto && <ShoppingBag className="w-3.5 h-3.5 text-orange-500 shrink-0" />}
-                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
+                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 break-words min-w-0">
                               {c.descripcion || (isProducto ? 'Consumo de productos' : 'Préstamo')}
                             </p>
                           </div>
@@ -3132,7 +3132,7 @@ export default function Nomina({
                 <ul className="space-y-0.5 max-h-32 overflow-y-auto">
                   {pendientesProxima.filter(p => pagoObjetivo === 'todos' || p.trabajadorId === pagoObjetivo).map(p => (
                     <li key={p.id} className="flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
-                      <span className="truncate">{p.nombre} · {p.concepto}</span>
+                      <span className="break-words min-w-0">{p.nombre} · {p.concepto}</span>
                       <span className="font-bold shrink-0">{formatCurrency(p.queda)}</span>
                     </li>
                   ))}
