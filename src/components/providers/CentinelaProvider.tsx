@@ -10,6 +10,7 @@ import { useRealtimeSync } from '@/hooks/useRealtimeSync';
 import { contarPendientesOutbox } from '@/lib/sync-outbox';
 import { toast } from 'sonner';
 import AvisosTurnoBanner from '@/components/nomina/AvisosTurnoBanner';
+import AvisoConexiones from '@/components/AvisoConexiones';
 
 interface CentinelaContextType {
   misionesActivas: DBMisionAgent[];
@@ -372,6 +373,7 @@ export const CentinelaProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     <CentinelaContext.Provider value={{ misionesActivas, hallazgos, ejecutarMisionManual: ejecutarMision, isVigilando }}>
       {children}
       <AvisosTurnoBanner />
+      <AvisoConexiones />
 
       {/* Boton flotante NexusSync — parpadea cuando hay cambios en curso */}
       <button
