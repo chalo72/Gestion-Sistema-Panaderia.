@@ -21,7 +21,7 @@ import {
     sincronizarLineasConCarga, nuevoParada, netoParada, creditoParada, fechaLocal, horaLocal,
     cargarDesdeNube, guardarDespachos, guardarRutas, NOMBRES_DIA, catalogoDespacho,
     TOPE_DEVOLUCION_PCT, infraccionesTopeDevolucion, mensajeTopeDevolucion, unidadesParada,
-    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, type ParadaRuta,
+    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, gananciaDespacho, type ParadaRuta,
     type CatalogoLinea, type ConfigMargenes, type Despacho, type LineaCarga, type MetodoCobro,
     type MotivoRecogida, type RutaReparto, type AnalisisTienda,
 } from '@/lib/rutas-reparto';
@@ -1004,6 +1004,8 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [ocupado, setOcupado] = useState(false);
     const [agregar, setAgregar] = useState('');
     const r = useMemo(() => resumenDespacho(d), [d]);
+    const g = useMemo(() => gananciaDespacho(r), [r]);
+    const [confirmarSinConteo, setConfirmarSinConteo] = useState(false);
     const infraccionesDev = useMemo(() => infraccionesTopeDevolucion(d), [d]);
     const msgTopeDev = useMemo(() => mensajeTopeDevolucion(infraccionesDev), [infraccionesDev]);
     const bloqueado = d.estado === 'liquidado';
@@ -1045,11 +1047,44 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     </p>
                 </DialogHeader>
 
-                <div className="rounded-2xl border-2 border-slate-900 dark:border-white p-3">
-                    <p className="text-sm font-black text-slate-950 dark:text-white">Aquí no se cargan productos.</p>
-                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
-                        El pan ya se cargó en Nuevo despacho, antes de salir. Cuando el vendedor llega a una tienda, toca el nombre y escribe cuántos le dejó y cuántos le devolvieron.
+                {/* En qué paso va y qué hacer ahora (2026-12-12) */}
+                <ol className="grid grid-cols-3 gap-1.5" aria-label="Pasos del despacho">
+                    {([['cargado', '1. Cargado'], ['en_ruta', '2. En ruta'], ['liquidado', '3. Liquidado']] as const).map(([e, t], i) => {
+                        const actual = ['cargado', 'en_ruta', 'liquidado'].indexOf(d.estado);
+                        return (
+                            <li key={e} aria-current={actual === i ? 'step' : undefined}
+                                className={cn('h-9 rounded-xl border-2 text-[11px] font-black uppercase flex items-center justify-center text-center',
+                                    actual === i ? 'bg-indigo-600 border-indigo-600 text-white'
+                                        : i < actual ? 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200'
+                                            : 'bg-white border-slate-200 text-slate-500 dark:bg-slate-900 dark:border-slate-700')}
+                            >{i < actual ? `✓ ${t.slice(3)}` : t}</li>
+                        );
+                    })}
+                </ol>
+                <div className="rounded-2xl border-2 border-indigo-300 dark:border-indigo-700 bg-indigo-50/60 dark:bg-indigo-950/30 p-3 space-y-2">
+                    <p className="text-sm font-black text-slate-950 dark:text-white">
+                        {d.estado === 'cargado' && 'Ahora: cuando el carro salga, toca «Salir a ruta». Eso descuenta el pan del inventario.'}
+                        {d.estado === 'en_ruta' && 'Ahora: en cada tienda toca su nombre y anota cuánto dejó, cuánto le devolvieron y cuánto pagó. Al volver, cuenta el pan que regresó y liquida.'}
+                        {d.estado === 'liquidado' && 'Este despacho ya está cerrado. Aquí abajo está todo lo que pasó en la ruta.'}
                     </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
+                        {[
+                            { l: 'Cargó', v: `${r.totalCargado} u.` },
+                            { l: 'Dejó en tiendas', v: `${r.totalDejado} u.` },
+                            { l: 'Casa en casa', v: `${r.totalVendidoCasa} u.` },
+                            { l: 'Tiendas visitadas', v: `${r.tiendasVisitadas}/${r.tiendasTotal}` },
+                        ].map(k => (
+                            <div key={k.l} className="rounded-lg bg-white dark:bg-slate-900 px-1.5 py-1.5">
+                                <p className="text-base font-black tabular-nums text-slate-950 dark:text-white">{k.v}</p>
+                                <p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">{k.l}</p>
+                            </div>
+                        ))}
+                    </div>
+                    {d.estado === 'cargado' && (
+                        <Button disabled={ocupado} onClick={() => ejecutar(onSalir)} className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest gap-2">
+                            <PlayCircle className="w-4 h-4" /> Salir a ruta
+                        </Button>
+                    )}
                 </div>
 
                 {/* Cuadre del pan */}
@@ -1101,11 +1136,17 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                         const nuevoPueblo = !!pueblo && (idx === 0 || pueblo.toLowerCase() !== (d.paradas[idx - 1].pueblo || '').trim().toLowerCase());
                         return (
                             <div key={p.clienteId} className="space-y-1.5">
-                            {nuevoPueblo && (
-                                <p className="pt-1 text-xs font-black uppercase tracking-wide text-indigo-800 dark:text-indigo-200 flex items-center gap-1">
-                                    <MapPin className="w-3.5 h-3.5" /> {pueblo}
-                                </p>
-                            )}
+                            {nuevoPueblo && (() => {
+                                const delPueblo = d.paradas.filter(x => (x.pueblo || '').trim().toLowerCase() === pueblo.toLowerCase());
+                                const visitadas = delPueblo.filter(x => x.visitada).length;
+                                const dejadoPueblo = delPueblo.reduce((s, x) => s + unidadesParada(x).dejado, 0);
+                                return (
+                                    <p className="pt-1 text-xs font-black uppercase tracking-wide text-indigo-800 dark:text-indigo-200 flex items-center gap-1 flex-wrap">
+                                        <MapPin className="w-3.5 h-3.5" /> {pueblo}
+                                        <span className="normal-case font-bold text-slate-600 dark:text-slate-400">· {visitadas}/{delPueblo.length} visitadas{dejadoPueblo > 0 ? ` · dejó ${dejadoPueblo} u.` : ''}</span>
+                                    </p>
+                                );
+                            })()}
                             <div className={cn('rounded-2xl border', sobreTope ? 'border-rose-300 bg-rose-50/50 dark:bg-rose-950/20' : p.visitada ? 'border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/10' : 'border-slate-200 dark:border-slate-700')}>
                                 <button className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left" onClick={() => setAbierta(abre ? null : p.clienteId)}>
                                     <span className="flex items-center gap-2 min-w-0">
@@ -1262,21 +1303,30 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     </div>
                 )}
 
-                {/* Totales */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
-                    {[
-                        { l: 'Venta bruta', v: formatCurrency(r.ventaBruta) },
-                        { l: 'Devoluciones', v: formatCurrency(r.devolucionesValor) },
-                        { l: 'Venta neta tiendas', v: formatCurrency(r.ventaNeta) },
-                        { l: 'Casa en casa', v: formatCurrency(r.ventaCasa) },
-                        { l: 'Total ruta', v: formatCurrency(r.ventaTotal) },
-                        { l: 'A crédito', v: formatCurrency(r.porCobrarCredito) },
-                    ].map(k => (
-                        <div key={k.l} className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-2">
-                            <p className="text-sm font-black">{k.v}</p>
-                            <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">{k.l}</p>
-                        </div>
-                    ))}
+                {/* Totales: plata y ganancia de la ruta (2026-12-12) */}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                    <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><Banknote className="w-4 h-4 text-emerald-700" /> Plata de la ruta</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
+                        {[
+                            { l: 'Vendido a tiendas', v: formatCurrency(r.ventaBruta) },
+                            { l: 'Le devolvieron', v: formatCurrency(r.devolucionesValor) },
+                            { l: 'Neto tiendas', v: formatCurrency(r.ventaNeta) },
+                            { l: 'Casa en casa', v: formatCurrency(r.ventaCasa) },
+                            { l: 'Total ruta', v: formatCurrency(r.ventaTotal) },
+                            { l: 'Quedó a crédito', v: formatCurrency(r.porCobrarCredito) },
+                        ].map(k => (
+                            <div key={k.l} className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-2">
+                                <p className="text-sm font-black tabular-nums">{k.v}</p>
+                                <p className="text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-400">{k.l}</p>
+                            </div>
+                        ))}
+                    </div>
+                    {g.unidadesVendidas > 0 && (
+                        <p className={cn('rounded-xl px-3 py-2 text-sm font-black', g.ganancia >= 0 ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200')}>
+                            {g.ganancia >= 0 ? 'Ganancia' : 'Pérdida'} de la ruta: {formatCurrency(Math.abs(g.ganancia))} ({g.margenPct.toFixed(0)}% de lo vendido)
+                            <span className="block text-xs font-bold">Se vendieron {g.unidadesVendidas} panes que costaron {formatCurrency(g.costoVendido)}. No incluye el pago del vendedor ni la gasolina.</span>
+                        </p>
+                    )}
                 </div>
 
                 {msgTopeDev && d.estado === 'en_ruta' && (
@@ -1286,6 +1336,14 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     </p>
                 )}
 
+                {confirmarSinConteo && d.estado === 'en_ruta' && (
+                    <p className="text-sm font-black text-amber-800 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-200 border border-amber-300 dark:border-amber-800 rounded-xl px-3 py-2 flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>No has contado el pan que regresó. Si liquidas así, no se sabrá si falta pan. Toca otra vez para liquidar igual, o cuenta primero en «Conteo al regresar».
+                            <button type="button" onClick={() => setConfirmarSinConteo(false)} className="ml-2 underline">Cancelar</button>
+                        </span>
+                    </p>
+                )}
                 {/* Acciones */}
                 <div className="flex flex-wrap gap-2">
                     {d.estado === 'cargado' && (
@@ -1299,12 +1357,14 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             title={msgTopeDev || undefined}
                             onClick={() => {
                                 if (msgTopeDev) { toast.error(msgTopeDev); return; }
-                                if (d.regreso.length === 0 && !window.confirm('No has contado el pan que regresa. ¿Liquidar de todas formas?')) return;
+                                // confirm() del navegador no sale en el celular: se pregunta dentro de la app
+                                if (d.regreso.length === 0 && !confirmarSinConteo) { setConfirmarSinConteo(true); return; }
+                                setConfirmarSinConteo(false);
                                 ejecutar(onLiquidar);
                             }}
                             className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-xs tracking-widest gap-2 disabled:opacity-50"
                         >
-                            <CheckCircle2 className="w-4 h-4" /> Liquidar (sobrante al inventario, saldos a Créditos)
+                            <CheckCircle2 className="w-4 h-4" /> {confirmarSinConteo ? 'Sí, liquidar sin contar' : 'Liquidar (sobrante al inventario, saldos a Créditos)'}
                         </Button>
                     )}
                     <Button variant="outline" onClick={cerrar} className="h-11 rounded-xl font-black uppercase text-xs">Cerrar</Button>

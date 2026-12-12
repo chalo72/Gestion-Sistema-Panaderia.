@@ -240,6 +240,34 @@ export interface ResumenDespacho {
     ventaTotal: number;
 }
 
+/**
+ * Ganancia del despacho (2026-12-12, Gonzalo: "¿le estoy ganando o no?").
+ * Pan que se quedó vendido = lo dejado en tiendas − lo que devolvieron + lo vendido casa en casa.
+ * Ganancia = venta total (tiendas neto + casa en casa) − costo de ese pan.
+ */
+export interface GananciaDespacho {
+    unidadesVendidas: number;
+    costoVendido: number;
+    ganancia: number;
+    margenPct: number; // ganancia ÷ venta total × 100
+}
+export function gananciaDespacho(r: Pick<ResumenDespacho, 'filas' | 'ventaTotal'>): GananciaDespacho {
+    let unidadesVendidas = 0;
+    let costoVendido = 0;
+    for (const f of r.filas) {
+        const vendidas = Math.max(0, f.dejado - f.recogido) + f.vendidoCasa;
+        unidadesVendidas += vendidas;
+        costoVendido += vendidas * (f.costoUnit || 0);
+    }
+    const ganancia = redondear(r.ventaTotal - costoVendido);
+    return {
+        unidadesVendidas,
+        costoVendido: redondear(costoVendido),
+        ganancia,
+        margenPct: r.ventaTotal > 0 ? redondear((ganancia / r.ventaTotal) * 100) : 0,
+    };
+}
+
 export function netoParada(p: ParadaDespacho): number {
     return p.lineas.reduce((s, l) => s + (n(l.dejado) - n(l.recogido)) * n(l.precioUnit), 0);
 }
