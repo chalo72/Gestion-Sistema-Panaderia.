@@ -4306,6 +4306,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}th,td{bo
                             nombre: t.producto.nombre,
                             categoria: t.producto.categoria,
                             costo: t.costo,
+                            costoEstimado: t.costoFuente === 'estimado',
                             precioMayorista: t.precioMayorista,
                             pvp: t.pvp,
                         }))}
