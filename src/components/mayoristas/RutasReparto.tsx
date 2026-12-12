@@ -37,6 +37,8 @@ interface Props {
     usuarioId: string;
     /** Crea un pan nuevo en Gestión de Productos (categoría Panes) desde el despacho. */
     onCrearPan?: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
+    /** Crea una tienda nueva (cliente mayorista) desde el editor de ruta, en el pueblo elegido. */
+    onCrearTienda?: (d: { nombre: string; ciudad: string; telefono?: string }) => Promise<{ id: string; nombre: string; ciudad?: string } | null>;
 }
 
 type Seccion = 'despachos' | 'rutas' | 'tiendas' | 'casa' | 'vendedores';
@@ -73,7 +75,7 @@ const ndOptionCls = 'bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-1
 const ndLabelCls = 'block text-[11px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-300 mb-1';
 
 export default function RutasReparto({
-    catalogo, clientes, config, creditosClientes, addCreditoCliente, updateCliente, formatCurrency, usuarioId, onCrearPan,
+    catalogo, clientes, config, creditosClientes, addCreditoCliente, updateCliente, formatCurrency, usuarioId, onCrearPan, onCrearTienda,
 }: Props) {
     const [seccion, setSeccion] = useState<Seccion>('despachos');
     const [rutas, setRutas] = useState<RutaReparto[]>([]);
@@ -299,6 +301,7 @@ export default function RutasReparto({
                 <EditorRuta
                     ruta={editandoRuta}
                     clientes={clientesRef}
+                    onCrearTienda={onCrearTienda}
                     trabajadores={listaVendedores}
                     onCerrar={() => setEditandoRuta(null)}
                     onGuardar={r => {
@@ -488,10 +491,13 @@ function SeccionRutas({ rutas, clientes, onNueva, onEditar, onEliminar }: {
     );
 }
 
-function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
+function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar, onCrearTienda }: {
     ruta: RutaReparto; clientes: { id: string; nombre: string; ciudad?: string }[]; trabajadores: string[];
     onCerrar: () => void; onGuardar: (r: RutaReparto) => void;
+    onCrearTienda?: (d: { nombre: string; ciudad: string; telefono?: string }) => Promise<{ id: string; nombre: string; ciudad?: string } | null>;
 }) {
+    const [creando, setCreando] = useState<{ gi: number; nombre: string; telefono: string } | null>(null);
+    const [guardandoTienda, setGuardandoTienda] = useState(false);
     // 2026-12-12: la ruta tiene PUEBLOS y cada pueblo sus tiendas en orden de visita
     const [r, setR] = useState<RutaReparto>(ruta);
     const [grupos, setGrupos] = useState<{ pueblo: string; paradas: ParadaRuta[] }[]>(() => {
@@ -580,7 +586,10 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
                     {/* 2. Pueblos y sus tiendas */}
                     <section className="space-y-2">
                         <p className="text-xs font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">2 · Pueblos de la ruta y sus tiendas</p>
-                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Agrega cada pueblo o corregimiento en el orden en que pasa el carro, y dentro de cada uno sus tiendas.</p>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            Escribe cada pueblo en el orden en que pasa el carro. Dentro de cada pueblo: elige una tienda que ya tienes
+                            o toca <b>«+ Tienda nueva»</b> si no está. Las tiendas son tus clientes de Mayoristas (pestaña Clientes).
+                        </p>
                         {grupos.map((g, gi) => {
                             const deEsePueblo = clientes.filter(c => !usados.has(c.id) && normal(c.ciudad) && normal(c.ciudad) === normal(g.pueblo));
                             const otras = clientes.filter(c => !usados.has(c.id) && !deEsePueblo.includes(c));
@@ -623,7 +632,7 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
                                             const c = clientes.find(x => x.id === e.target.value);
                                             if (c) cambiarGrupo(gi, x => ({ ...x, paradas: [...x.paradas, { clienteId: c.id, clienteNombre: c.nombre, pueblo: x.pueblo }] }));
                                         }}>
-                                        <option value="" className={ndOptionCls}>+ Agregar tienda en {g.pueblo}…</option>
+                                        <option value="" className={ndOptionCls}>Elegir una tienda que ya tienes…</option>
                                         {deEsePueblo.length > 0 && (
                                             <optgroup label={`De ${g.pueblo}`}>
                                                 {deEsePueblo.map(c => <option key={c.id} value={c.id} className={ndOptionCls}>{c.nombre}</option>)}
@@ -633,6 +642,36 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
                                             {otras.map(c => <option key={c.id} value={c.id} className={ndOptionCls}>{c.nombre}{c.ciudad ? ` · ${c.ciudad}` : ''}</option>)}
                                         </optgroup>
                                     </select>
+                                    {/* Tienda nueva en este pueblo (2026-12-12) */}
+                                    {onCrearTienda && (creando?.gi === gi ? (
+                                        <div className="rounded-xl border-2 border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 p-2 space-y-1.5">
+                                            <p className="text-xs font-black text-emerald-800 dark:text-emerald-200">Tienda nueva en {g.pueblo}</p>
+                                            <input className={ndFieldCls} placeholder="Nombre de la tienda" aria-label="Nombre de la tienda nueva" autoFocus
+                                                value={creando.nombre} onChange={e => setCreando({ ...creando, nombre: e.target.value })} />
+                                            <input className={ndFieldCls} placeholder="Teléfono (opcional)" aria-label="Teléfono de la tienda" inputMode="tel"
+                                                value={creando.telefono} onChange={e => setCreando({ ...creando, telefono: e.target.value })} />
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <Button type="button" variant="outline" onClick={() => setCreando(null)} className="h-9 rounded-lg text-xs font-black">Cancelar</Button>
+                                                <Button type="button" disabled={!creando.nombre.trim() || guardandoTienda}
+                                                    onClick={async () => {
+                                                        setGuardandoTienda(true);
+                                                        try {
+                                                            const t = await onCrearTienda({ nombre: creando.nombre, ciudad: g.pueblo === SIN_PUEBLO ? '' : g.pueblo, telefono: creando.telefono });
+                                                            if (t) {
+                                                                cambiarGrupo(gi, x => x.paradas.some(y => y.clienteId === t.id) ? x : ({ ...x, paradas: [...x.paradas, { clienteId: t.id, clienteNombre: t.nombre, pueblo: x.pueblo }] }));
+                                                                setCreando(null);
+                                                            }
+                                                        } finally { setGuardandoTienda(false); }
+                                                    }}
+                                                    className="h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">Crear y agregar</Button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <button type="button" onClick={() => setCreando({ gi, nombre: '', telefono: '' })}
+                                            className="w-full h-9 rounded-lg border-2 border-dashed border-emerald-400 text-emerald-800 dark:text-emerald-200 text-xs font-black flex items-center justify-center gap-1">
+                                            <Plus className="w-4 h-4" /> Tienda nueva en {g.pueblo}
+                                        </button>
+                                    ))}
                                 </div>
                             );
                         })}
@@ -1087,9 +1126,13 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     )}
                 </div>
 
-                {/* Cuadre del pan */}
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-                    <p className="px-3 py-2 text-sm font-bold text-slate-950 dark:text-white bg-white dark:bg-slate-900">Resumen del carro. No se escribe aquí. Los números salen solos al anotar en cada tienda.</p>
+                {/* Cuadre del pan: plegado mientras va en ruta para que las tiendas queden a la vista (2026-12-12) */}
+                <details open={d.estado === 'liquidado'} className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden group">
+                    <summary className="px-3 py-2.5 text-sm font-black text-slate-950 dark:text-white bg-white dark:bg-slate-900 cursor-pointer flex items-center justify-between gap-2 list-none">
+                        <span className="flex items-center gap-1.5"><Package className="w-4 h-4 text-indigo-600" /> Ver el pan del carro (cargó, dejó, debe volver)</span>
+                        <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <p className="px-3 pb-2 text-xs font-bold text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900">Aquí no se escribe: los números salen solos al anotar en cada tienda.</p>
                     <div className="grid grid-cols-7 gap-1 bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-slate-500">
                         <span className="col-span-2">Producto</span><span className="text-center">Cargó</span><span className="text-center">Dejó</span><span className="text-center">Casa</span><span className="text-center">Recogió</span><span className="text-center">Debe volver</span>
                     </div>
@@ -1106,7 +1149,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     {r.sinEntregar < 0 && (
                         <p className="px-3 py-2 text-[11px] font-bold text-rose-600 flex items-center gap-1 border-t"><AlertTriangle className="w-3.5 h-3.5" /> Se dejó más pan del que se cargó. Revisa los conteos.</p>
                     )}
-                </div>
+                </details>
 
                 {/* Paradas */}
                 <div className="space-y-2">
@@ -1160,8 +1203,15 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                                         )}
                                     </span>
                                     <span className="flex items-center gap-2 shrink-0">
-                                        <span className="text-xs font-black">{formatCurrency(neto)}</span>
-                                        {abre ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                                        {neto !== 0 && <span className="text-xs font-black">{formatCurrency(neto)}</span>}
+                                        {/* Estado claro y botón visible (2026-12-12: "no sé qué hacer ahí") */}
+                                        {p.visitada
+                                            ? <span className="text-[11px] font-black px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">✓ Visitada</span>
+                                            : <span className="text-[11px] font-black px-2 py-1 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">Pendiente</span>}
+                                        {!bloqueado && !abre && (
+                                            <span className="text-xs font-black px-3 py-1.5 rounded-lg bg-indigo-600 text-white">{p.visitada ? 'Ver' : 'Anotar'}</span>
+                                        )}
+                                        {abre && <ChevronUp className="w-4 h-4" />}
                                     </span>
                                 </button>
                                 {abre && (

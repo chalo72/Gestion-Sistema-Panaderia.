@@ -4317,6 +4317,19 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}th,td{bo
                         formatCurrency={formatCurrency}
                         usuarioId={usuario?.id || 'admin'}
                         onCrearPan={crearPanDespacho}
+                        onCrearTienda={async ({ nombre, ciudad, telefono }) => {
+                            // Tienda nueva creada desde el editor de ruta (2026-12-12): queda como cliente mayorista
+                            const yaExiste = clientes.find(c => c.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+                            if (yaExiste) { toast.info(`«${yaExiste.nombre}» ya existe: se usó esa tienda`); return { id: yaExiste.id, nombre: yaExiste.nombre, ciudad: yaExiste.ciudad }; }
+                            try {
+                                const nueva = await addCliente({ nombre: nombre.trim(), ciudad: ciudad.trim() || undefined, telefono: telefono?.trim() || undefined, tipo: 'mayorista' });
+                                toast.success(`Tienda «${nombre.trim()}» creada`);
+                                return nueva ? { id: nueva.id, nombre: nueva.nombre, ciudad: nueva.ciudad } : null;
+                            } catch {
+                                toast.error('No se pudo crear la tienda');
+                                return null;
+                            }
+                        }}
                     />
                 </TabsContent>
             </Tabs>
