@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { unirCategorias } from '@/lib/unir-categorias';
 import type { AgenteId } from '@/types/agente-id';
 import type {
     IDatabase,
@@ -443,6 +444,7 @@ export class SupabaseDatabase implements IDatabase {
             notificarSubidas: data.notificar_subidas,
             mostrarUtilidadEnLista: data.mostrar_utilidad_en_lista ?? true,
             categorias: data.categorias || [],
+            categoriasBorradas: data.metadata?.categoriasBorradas || [],
             unidades: data.unidades || data.metadata?.unidades || [],
             destinos: data.destinos || data.metadata?.destinos || [],
             latasPorHorno: data.metadata?.latasPorHorno,
@@ -459,7 +461,23 @@ export class SupabaseDatabase implements IDatabase {
     }
 
     async saveConfiguracion(config: DBConfiguracion): Promise<void> {
-        const anyConfig = config as any;
+        let anyConfig = config as any;
+        // 2026-12-12 (AUTORIZO de Gonzalo): las categorías se UNEN con las de la nube en vez de
+        // reemplazarlas. Así un aparato con la lista de fábrica o con una lista vieja no borra
+        // las categorías que otro aparato creó (Postobón, Cocacola, Colanta…).
+        try {
+            const { data: nube } = await supabase.from('configuracion').select('categorias, metadata').eq('id', 'main').maybeSingle();
+            if (nube) {
+                const unida = unirCategorias(
+                    { categorias: anyConfig.categorias, categoriasBorradas: anyConfig.categoriasBorradas },
+                    { categorias: nube.categorias, categoriasBorradas: nube.metadata?.categoriasBorradas },
+                );
+                anyConfig = { ...anyConfig, ...unida };
+            }
+        } catch (e) {
+            console.warn('[SupabaseDatabase] No se pudo leer las categorías de la nube para unirlas:', e);
+        }
+        config = anyConfig;
         const dbConfig = {
             id: 'main',
             nombre_negocio: config.nombreNegocio ?? anyConfig.nombre_negocio,
@@ -482,6 +500,7 @@ export class SupabaseDatabase implements IDatabase {
               destinos: anyConfig.destinos,
               latasPorHorno: anyConfig.latasPorHorno,
               pesoArrobaKg: anyConfig.pesoArrobaKg,
+              categoriasBorradas: anyConfig.categoriasBorradas || [],
               updated_at: anyConfig.updatedAt ?? anyConfig.updated_at ?? new Date().toISOString()
             }
         };

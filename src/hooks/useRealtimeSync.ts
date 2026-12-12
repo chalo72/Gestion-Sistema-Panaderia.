@@ -30,6 +30,7 @@
  *
  *  6. Nunca corren dos sincronizaciones a la vez.
  */
+import { unirCategorias } from '@/lib/unir-categorias';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { SupabaseDatabase } from '@/lib/supabase-db';
@@ -748,13 +749,21 @@ export function useRealtimeSync() {
         const localTs  = timestampDeDoc(configLocal);
         if (!configLocal || remoteTs > localTs) {
           const merged = mergeHydrateItem('configuracion', configLocal ?? undefined, { ...configRemota, id: 'main' });
-          await localAdapter.setDocument('configuracion', 'main', { ...merged, id: 'main' }).catch(() => {});
+          // 2026-12-12: las categorías se unen (no gana una lista entera sobre la otra)
+          const cats = unirCategorias(configRemota, configLocal);
+          await localAdapter.setDocument('configuracion', 'main', { ...merged, ...cats, id: 'main' }).catch(() => {});
           window.dispatchEvent(new CustomEvent('nexus-realtime-change', {
             detail: { table: 'configuracion', eventType: 'MANUAL', id: 'main' },
           }));
         } else if (localTs > remoteTs) {
+          // saveConfiguracion ya une las categorías con las de la nube; aquí se deja igual la copia local
+          const cats = unirCategorias(configLocal, configRemota);
+          await localAdapter.setDocument('configuracion', 'main', { ...configLocal, ...cats, id: 'main' }).catch(() => {});
           registerSelfWrite('configuracion', 'main');
-          await _sdb.saveConfiguracion({ ...configLocal, id: 'main' }).catch(() => {});
+          await _sdb.saveConfiguracion({ ...configLocal, ...cats, id: 'main' }).catch(() => {});
+          window.dispatchEvent(new CustomEvent('nexus-realtime-change', {
+            detail: { table: 'configuracion', eventType: 'MANUAL', id: 'main' },
+          }));
         }
       } else if (configLocal) {
         registerSelfWrite('configuracion', 'main');
