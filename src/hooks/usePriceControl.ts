@@ -37,6 +37,7 @@ import {
 
 import { MONEDAS } from '@/types';
 import { ymdLocal, hoyLocal } from '@/lib/fecha-local';
+import { esListaDeFabrica } from '@/lib/unir-categorias';
 import { normalizarNombreCat, esCategoriaDeReceta, preferirPorUsoEnProductos } from '@/lib/limpiar-categorias';
 
 const defaultConfig: Configuracion = {
@@ -240,6 +241,10 @@ export function usePriceControl() {
         // de fábrica que el usuario borró y NO se borra ninguna categoría real automáticamente.
         // Las de fábrica solo se siembran en un equipo nuevo (lista vacía), sin las borradas.
         const borradasSet = new Set((finalConfig.categoriasBorradas || []).map(normalizar));
+        // 2026-12-12 (AUTORIZO de Gonzalo): si el aparato no tiene lista, la de fábrica se MUESTRA
+        // pero no se guarda: guardada iba a subir a la nube y pisar la lista real (Postobón, Cocacola…).
+        const listaSembrada = !config || !Array.isArray(config.categorias) || config.categorias.length === 0
+          || esListaDeFabrica(finalConfig.categorias);
         if (finalConfig.categorias.length === 0) {
           finalConfig.categorias = CATEGORIAS_DEFAULT.filter(cDef => !borradasSet.has(normalizar(cDef.nombre)));
         } else {
@@ -295,9 +300,9 @@ export function usePriceControl() {
         // saveConfiguracion pone la hora actual y la nube se queda con la copia más nueva: guardar
         // en CADA carga hacía que el último aparato en abrir la app impusiera su lista vieja de
         // categorías (reaparecían las borradas y se perdían las nuevas, p. ej. «Colanta»).
-        const cambioAlCargar = !config
+        const cambioAlCargar = !listaSembrada && (!config
           || JSON.stringify(config.categorias || []) !== JSON.stringify(finalConfig.categorias)
-          || config.pesoArrobaKg !== finalConfig.pesoArrobaKg;
+          || config.pesoArrobaKg !== finalConfig.pesoArrobaKg);
         if (cambioAlCargar) await db.saveConfiguracion({ ...finalConfig, id: 'main' });
 
         setConfiguracion(finalConfig);
