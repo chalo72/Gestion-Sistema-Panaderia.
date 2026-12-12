@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { db } from '@/lib/database';
+import { useCan } from '@/contexts/AuthContext';
 import { dbNube } from '@/lib/nube-kv';
 import { generateUUID } from '@/lib/safe-utils';
 import type { Cliente } from '@/types';
@@ -1117,12 +1118,19 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     // Moverse entre pasos tocándolos (2026-12-12). Hacia adelante hace lo mismo que el botón
     // (Salir a ruta / Liquidar); hacia atrás pregunta primero y no repite inventario ni créditos.
     const [volverA, setVolverA] = useState<'cargado' | 'en_ruta' | null>(null);
+    // Solo el administrador puede devolver un despacho a un paso anterior (2026-12-12):
+    // el vendedor en ruta avanza, pero no cambia lo ya cerrado.
+    const { isAdmin } = useCan();
     const irAEstado = (destino: Despacho['estado']) => {
         const orden = ['cargado', 'en_ruta', 'liquidado'] as const;
         const de = orden.indexOf(d.estado);
         const a = orden.indexOf(destino);
         if (a === de) return;
-        if (a < de) { setVolverA(destino === 'liquidado' ? null : destino); return; }
+        if (a < de) {
+            if (!isAdmin) { toast.info('Solo el administrador puede devolver el despacho a un paso anterior.'); return; }
+            setVolverA(destino === 'liquidado' ? null : destino);
+            return;
+        }
         if (a - de > 1) { toast.info('Primero pasa por «En ruta».'); return; }
         if (destino === 'en_ruta') { void ejecutar(onSalir); return; }
         // A liquidado: mismas reglas que el botón Liquidar
