@@ -148,6 +148,8 @@ export interface CatalogoLinea {
     nombre: string;
     categoria?: string;
     costo: number;
+    /** El costo no es real: no hay costo de Producción, proveedor ni catálogo (se estimó del precio). */
+    costoEstimado?: boolean;
     precioMayorista: number;
     pvp: number;
 }
@@ -939,20 +941,16 @@ export function nombresVendedores(trabajadores: string[], rutas: { vendedor?: st
 export async function cargarDesdeNube(dbx: DbRespaldo): Promise<{ rutas: RutaReparto[]; despachos: Despacho[] }> {
     let rutas = cargarRutasLocal();
     let despachos = cargarDespachosLocal();
-    try {
-        const r = await dbx.getBackup(CLOUD_RUTAS);
-        if (Array.isArray(r)) rutas = mezclarPorId(rutas, r);
-    } catch { /* sin nube */ }
-    try {
-        const d = await dbx.getBackup(CLOUD_DESPACHOS);
-        if (Array.isArray(d)) despachos = mezclarPorId(despachos, d);
-    } catch { /* sin nube */ }
+    // Las tres consultas a la vez, no una tras otra (2026-12-12: con la nube caída tardaba el triple).
     // Despachos en filas propias (2026-11-19): ya no se pisan entre vendedores
-    try {
-        const { cargarDespachosNube } = await import('@/lib/despachos-nube');
-        const filas = await cargarDespachosNube();
-        if (filas) despachos = mezclarPorId(despachos, filas);
-    } catch { /* sin nube */ }
+    const [r, d, filas] = await Promise.allSettled([
+        dbx.getBackup(CLOUD_RUTAS),
+        dbx.getBackup(CLOUD_DESPACHOS),
+        import('@/lib/despachos-nube').then(m => m.cargarDespachosNube()),
+    ]);
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) rutas = mezclarPorId(rutas, r.value);
+    if (d.status === 'fulfilled' && Array.isArray(d.value)) despachos = mezclarPorId(despachos, d.value);
+    if (filas.status === 'fulfilled' && filas.value) despachos = mezclarPorId(despachos, filas.value);
     try { localStorage.setItem(LS_RUTAS, JSON.stringify(rutas)); } catch { /* lleno */ }
     try { localStorage.setItem(LS_DESPACHOS, JSON.stringify(despachos)); } catch { /* lleno */ }
     return { rutas, despachos };
