@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn } from '@/lib/utils';
 import { db } from '@/lib/database';
 import { useCan } from '@/contexts/AuthContext';
+import { consultarAgente } from '@/constants/agentes';
 import { dbNube } from '@/lib/nube-kv';
 import { generateUUID } from '@/lib/safe-utils';
 import type { Cliente } from '@/types';
@@ -22,7 +23,7 @@ import {
     sincronizarLineasConCarga, nuevoParada, netoParada, creditoParada, fechaLocal, horaLocal,
     cargarDesdeNube, guardarDespachos, guardarRutas, NOMBRES_DIA, catalogoDespacho, cargarRutasLocal, cargarDespachosLocal, mezclarPorId,
     TOPE_DEVOLUCION_PCT, infraccionesTopeDevolucion, mensajeTopeDevolucion, unidadesParada,
-    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, gananciaDespacho, type ParadaRuta,
+    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, utilidadRuta, contextoRutaIA, COMISION_VENDEDOR_PCT, type ParadaRuta,
     type CatalogoLinea, type ConfigMargenes, type Despacho, type LineaCarga, type MetodoCobro,
     type MotivoRecogida, type RutaReparto, type AnalisisTienda,
 } from '@/lib/rutas-reparto';
@@ -1086,7 +1087,29 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [ocupado, setOcupado] = useState(false);
     const [agregar, setAgregar] = useState('');
     const r = useMemo(() => resumenDespacho(d), [d]);
-    const g = useMemo(() => gananciaDespacho(r), [r]);
+    const comisionPct = d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT;
+    const publicoPorProducto = useMemo(() => Object.fromEntries(d.carga.map(c => [c.productoId, Number(c.precioPublico) || 0])), [d.carga]);
+    const u = useMemo(() => utilidadRuta(r, comisionPct, publicoPorProducto), [r, comisionPct, publicoPorProducto]);
+    const [consejo, setConsejo] = useState<{ estado: 'nada' | 'cargando' | 'listo' | 'error'; texto?: string }>({ estado: 'nada' });
+    const pedirConsejo = async () => {
+        setConsejo({ estado: 'cargando' });
+        try {
+            const pregunta = 'Eres asesor de una panadería que reparte pan por rutas a tiendas y casa en casa. '
+                + 'Con los números de esta ruta, dime en palabras sencillas: 1) si esta ruta va bien, término medio o mal y por qué; '
+                + '2) tres acciones concretas para ganar más (precios, qué pan llevar más o menos, devoluciones, tiendas). '
+                + 'Usa solo los números dados, sin inventar. Máximo 8 líneas.';
+            const texto = await consultarAgente('pico-claw', pregunta, () => {}, undefined, contextoRutaIA(d, r, u));
+            setConsejo({ estado: 'listo', texto: String(texto || '').trim() || 'La IA no dio respuesta.' });
+        } catch (e) {
+            const crudo = e instanceof Error ? e.message : '';
+            setConsejo({
+                estado: 'error',
+                texto: /401|403|clave/i.test(crudo)
+                    ? 'este aparato no tiene la clave del negocio (Configuración → Clave del negocio).'
+                    : 'revisa el internet y que la IA esté prendida (Configuración → Modo IA). Mientras tanto, guíate por los avisos de arriba.',
+            });
+        }
+    };
     const [confirmarSinConteo, setConfirmarSinConteo] = useState(false);
     const infraccionesDev = useMemo(() => infraccionesTopeDevolucion(d), [d]);
     const msgTopeDev = useMemo(() => mensajeTopeDevolucion(infraccionesDev), [infraccionesDev]);
@@ -1465,11 +1488,60 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             </div>
                         ))}
                     </div>
-                    {g.unidadesVendidas > 0 && (
-                        <p className={cn('rounded-xl px-3 py-2 text-sm font-black', g.ganancia >= 0 ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200')}>
-                            {g.ganancia >= 0 ? 'Ganancia' : 'Pérdida'} de la ruta: {formatCurrency(Math.abs(g.ganancia))} ({g.margenPct.toFixed(0)}% de lo vendido)
-                            <span className="block text-xs font-bold">Se vendieron {g.unidadesVendidas} panes que costaron {formatCurrency(g.costoVendido)}. No incluye el pago del vendedor ni la gasolina.</span>
-                        </p>
+                </div>
+
+                {/* Cuentas de la ruta para el dueño + consejo de la IA (2026-12-12) */}
+                <div className="rounded-2xl border-2 border-slate-300 dark:border-slate-600 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-indigo-600" /> ¿Cuánto te dejó esta ruta?</p>
+                        <span className={cn('text-xs font-black px-2.5 py-1 rounded-full',
+                            u.veredicto === 'gano' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
+                                : u.veredicto === 'medio' ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
+                                    : u.veredicto === 'perdio' ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200'
+                                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200')}>
+                            {u.veredicto === 'gano' ? '✅ Ganaste' : u.veredicto === 'medio' ? '🟡 Término medio' : u.veredicto === 'perdio' ? '🔴 Perdiste' : 'Aún sin ventas'}
+                        </span>
+                    </div>
+                    <div className="text-sm tabular-nums space-y-0.5">
+                        {u.parteTienda > 0 && (<>
+                            <div className="flex justify-between"><span className="font-bold">Todo lo vendido al precio del público</span><span className="font-black">{formatCurrency(u.ventaAlPublico)}</span></div>
+                            <div className="flex justify-between text-rose-700 dark:text-rose-300"><span className="font-bold">− Lo que se queda el tendero (su parte)</span><span className="font-black">−{formatCurrency(u.parteTienda)}</span></div>
+                        </>)}
+                        <div className="flex justify-between"><span className="font-bold">{u.parteTienda > 0 ? '= Lo que entra a la panadería' : 'Venta de la ruta (tiendas + casa en casa)'}</span><span className="font-black">{formatCurrency(u.venta)}</span></div>
+                        <div className="flex justify-between text-rose-700 dark:text-rose-300"><span className="font-bold">− Lo que cuesta el pan vendido</span><span className="font-black">−{formatCurrency(u.costoPan)}</span></div>
+                        <div className="flex justify-between items-center text-rose-700 dark:text-rose-300 gap-2">
+                            <span className="font-bold flex items-center gap-1.5 flex-wrap">− Vendedor ({d.vendedor})
+                                {isAdmin && !bloqueado ? (
+                                    <input type="number" min={0} max={100} inputMode="numeric" aria-label="Porcentaje del vendedor"
+                                        className={cn(inputCls, 'w-16 h-7 text-center')} value={comisionPct}
+                                        onChange={e => cambiar({ ...d, comisionVendedorPct: Math.min(100, num(e.target.value)) })} />
+                                ) : <span>{comisionPct}</span>}% de la venta
+                            </span>
+                            <span className="font-black">−{formatCurrency(u.comisionVendedor)}</span>
+                        </div>
+                        <div className={cn('flex justify-between border-t border-slate-300 dark:border-slate-600 pt-1 text-base', u.utilidad >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
+                            <span className="font-black">= Tu utilidad</span><span className="font-black">{formatCurrency(u.utilidad)} <span className="text-xs">({u.margenPct.toFixed(0)}%)</span></span>
+                        </div>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">La parte del tendero es la diferencia entre el precio al público y lo que te paga la tienda. No incluye gasolina.</p>
+                    {u.motivos.length > 0 && (
+                        <ul className="text-xs font-bold text-slate-800 dark:text-slate-200 space-y-0.5 list-disc ml-4">
+                            {u.motivos.map(m => <li key={m}>{m}</li>)}
+                        </ul>
+                    )}
+                    {u.venta > 0 && (
+                        <div className="space-y-1.5">
+                            <Button type="button" variant="outline" disabled={consejo.estado === 'cargando'} onClick={pedirConsejo}
+                                className="w-full h-10 rounded-xl font-black text-sm gap-2 border-indigo-300 text-indigo-800 dark:border-indigo-700 dark:text-indigo-200">
+                                <Lightbulb className="w-4 h-4" /> {consejo.estado === 'cargando' ? 'La IA está analizando…' : '¿Qué hago? Pedir consejo a la IA'}
+                            </Button>
+                            {consejo.estado === 'listo' && (
+                                <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-slate-100 whitespace-pre-wrap">{consejo.texto}</div>
+                            )}
+                            {consejo.estado === 'error' && (
+                                <p className="text-xs font-bold text-amber-800 dark:text-amber-200">La IA no respondió: {consejo.texto}</p>
+                            )}
+                        </div>
                     )}
                 </div>
 

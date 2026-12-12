@@ -134,6 +134,8 @@ export interface Despacho {
     paradas: ParadaDespacho[];
     regreso: LineaRegreso[];
     efectivoRecibido?: number;
+    /** % de la venta total de la ruta que gana el vendedor (2026-12-12, por defecto 20). */
+    comisionVendedorPct?: number;
     stockSalidaAplicado?: boolean;
     stockRegresoAplicado?: boolean;
     creditosRegistrados?: boolean;
@@ -268,6 +270,88 @@ export function gananciaDespacho(r: Pick<ResumenDespacho, 'filas' | 'ventaTotal'
         ganancia,
         margenPct: r.ventaTotal > 0 ? redondear((ganancia / r.ventaTotal) * 100) : 0,
     };
+}
+
+/**
+ * Cuentas de la ruta para el dueño (2026-12-12, Gonzalo): el vendedor gana un % (20 por defecto)
+ * de TODA la venta de la ruta (tiendas + casa en casa). La tienda ya ganó su parte en el precio por
+ * mayor, así que no se resta otra vez. Utilidad = venta − costo del pan − comisión del vendedor.
+ */
+export const COMISION_VENDEDOR_PCT = 20;
+export type VeredictoRuta = 'gano' | 'medio' | 'perdio' | 'sin_ventas';
+export interface UtilidadRuta {
+    /** Lo que vale al precio del público todo lo vendido (tiendas + casa en casa). */
+    ventaAlPublico: number;
+    /** Lo que se queda el tendero: precio al público − lo que paga la tienda (su ~20%). */
+    parteTienda: number;
+    /** Lo que entra a la panadería (lo que pagan tiendas + casa en casa). */
+    venta: number;
+    costoPan: number;
+    comisionPct: number;
+    comisionVendedor: number;
+    utilidad: number;
+    margenPct: number;      // utilidad ÷ venta × 100
+    veredicto: VeredictoRuta;
+    motivos: string[];      // por qué ganó poco o perdió, en palabras sencillas
+}
+/** Por debajo de este % de utilidad sobre la venta, la ruta va "término medio". */
+export const MARGEN_RUTA_SANO_PCT = 10;
+
+export function utilidadRuta(
+    r: ResumenDespacho, comisionPct = COMISION_VENDEDOR_PCT,
+    /** Precio al público de cada pan (de la carga), para mostrar la parte del tendero. */
+    publicoPorProducto: Record<string, number> = {},
+): UtilidadRuta {
+    const g = gananciaDespacho(r);
+    const pct = Math.max(0, Number(comisionPct) || 0);
+    const venta = redondear(r.ventaTotal);
+    // La parte del tendero ya está en el precio por mayor: se muestra, no se resta dos veces.
+    let parteTienda = 0;
+    for (const f of r.filas) {
+        const netoTienda = Math.max(0, f.dejado - f.recogido);
+        const publico = Number(publicoPorProducto[f.productoId]) || 0;
+        if (netoTienda > 0 && publico > f.precioUnit) parteTienda += netoTienda * (publico - f.precioUnit);
+    }
+    parteTienda = redondear(parteTienda);
+    const comisionVendedor = redondear(venta * pct / 100);
+    const utilidad = redondear(venta - g.costoVendido - comisionVendedor);
+    const margenPct = venta > 0 ? redondear((utilidad / venta) * 100) : 0;
+    const veredicto: VeredictoRuta = venta <= 0 ? 'sin_ventas'
+        : utilidad < 0 ? 'perdio'
+            : margenPct < MARGEN_RUTA_SANO_PCT ? 'medio' : 'gano';
+
+    const motivos: string[] = [];
+    if (venta > 0) {
+        const pctCosto = (g.costoVendido / venta) * 100;
+        if (pctCosto > 60) motivos.push(`El pan cuesta mucho: el costo se lleva el ${pctCosto.toFixed(0)}% de lo vendido.`);
+        if (r.ventaBruta > 0 && r.devolucionesValor / r.ventaBruta > 0.15) {
+            motivos.push(`Devolvieron mucho: ${((r.devolucionesValor / r.ventaBruta) * 100).toFixed(0)}% de lo dejado en tiendas.`);
+        }
+        const pierden = r.filas.filter(f => f.dejado > 0 && f.precioUnit > 0 && f.costoUnit >= f.precioUnit * (1 - pct / 100));
+        if (pierden.length > 0) {
+            motivos.push(`Con la comisión del vendedor no dejan ganancia: ${pierden.map(f => f.nombre).slice(0, 4).join(', ')}.`);
+        }
+    }
+    if (r.totalCargado > 0 && r.sinEntregar / r.totalCargado > 0.3) {
+        motivos.push(`Volvió mucho pan sin vender: ${r.sinEntregar} de ${r.totalCargado} cargados.`);
+    }
+    if (r.tiendasTotal > 0 && r.tiendasVisitadas < r.tiendasTotal) {
+        motivos.push(`Faltaron tiendas por visitar: ${r.tiendasTotal - r.tiendasVisitadas} de ${r.tiendasTotal}.`);
+    }
+    return { ventaAlPublico: redondear(venta + parteTienda), parteTienda, venta, costoPan: g.costoVendido, comisionPct: pct, comisionVendedor, utilidad, margenPct, veredicto, motivos };
+}
+
+/** Datos de la ruta para pedirle consejo a la IA (solo números reales, sin inventar). */
+export function contextoRutaIA(d: Despacho, r: ResumenDespacho, u: UtilidadRuta): string {
+    const pan = r.filas.map(f => `${f.nombre}: cargó ${f.cargado}, dejó ${f.dejado}, devolvieron ${f.recogido}, casa en casa ${f.vendidoCasa}, precio tienda $${Math.round(f.precioUnit)}, costo $${Math.round(f.costoUnit)}`).join('\n');
+    return [
+        `Ruta ${d.rutaNombre} · vendedor ${d.vendedor} · ${d.fecha}`,
+        `Tiendas visitadas ${r.tiendasVisitadas}/${r.tiendasTotal}`,
+        `Venta tiendas neta $${Math.round(r.ventaNeta)} · casa en casa $${Math.round(r.ventaCasa)} · total $${Math.round(u.venta)} · al precio del público $${Math.round(u.ventaAlPublico)} (el tendero se queda $${Math.round(u.parteTienda)})`,
+        `Costo del pan vendido $${Math.round(u.costoPan)} · comisión vendedor ${u.comisionPct}% $${Math.round(u.comisionVendedor)}`,
+        `Utilidad del dueño $${Math.round(u.utilidad)} (${u.margenPct.toFixed(1)}% de la venta) · a crédito $${Math.round(r.porCobrarCredito)}`,
+        `Pan por producto:\n${pan}`,
+    ].join('\n');
 }
 
 export function netoParada(p: ParadaDespacho): number {
