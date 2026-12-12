@@ -17,7 +17,7 @@ import { dbNube } from '@/lib/nube-kv';
 import { generateUUID } from '@/lib/safe-utils';
 import type { Cliente } from '@/types';
 import {
-    analizarTiendas, analizarVendedores, resumenDespacho, sugerirCargaTienda, enlaceRutaMaps,
+    analizarTiendas, analizarVendedores, nombresVendedores, resumenDespacho, sugerirCargaTienda, enlaceRutaMaps,
     sincronizarLineasConCarga, nuevoParada, netoParada, creditoParada, fechaLocal, horaLocal,
     cargarDesdeNube, guardarDespachos, guardarRutas, NOMBRES_DIA, catalogoDespacho,
     TOPE_DEVOLUCION_PCT, infraccionesTopeDevolucion, mensajeTopeDevolucion, unidadesParada,
@@ -126,6 +126,8 @@ export default function RutasReparto({
         [despachos, clientesRef, config, deudas],
     );
     const vendedores = useMemo(() => analizarVendedores(despachos), [despachos]);
+    // Todos los vendedores conocidos: Nómina + los escritos antes en rutas y despachos
+    const listaVendedores = useMemo(() => nombresVendedores(trabajadores, rutas, despachos), [trabajadores, rutas, despachos]);
 
     // ── persistencia ─────────────────────────────────────────────────────────
     const guardarListaRutas = (lista: RutaReparto[]) => { setRutas(lista); guardarRutas(dbNube, lista); };
@@ -302,7 +304,7 @@ export default function RutasReparto({
                 <EditorRuta
                     ruta={editandoRuta}
                     clientes={clientesRef}
-                    trabajadores={trabajadores}
+                    trabajadores={listaVendedores}
                     onCerrar={() => setEditandoRuta(null)}
                     onGuardar={r => {
                         const nueva = { ...r, actualizadoEn: Date.now() };
@@ -317,7 +319,7 @@ export default function RutasReparto({
                 <NuevoDespacho
                     rutas={rutas}
                     catalogo={catalogo}
-                    trabajadores={trabajadores}
+                    trabajadores={listaVendedores}
                     despachos={despachos}
                     onCrearPan={onCrearPan}
                     onCerrar={() => setNuevoDespacho(false)}
@@ -447,7 +449,7 @@ function SeccionRutas({ rutas, clientes, onNueva, onEditar, onEliminar }: {
                                 <div>
                                     <p className="font-black text-slate-800 dark:text-slate-100">{r.nombre || 'Sin nombre'}</p>
                                     <p className="text-xs text-slate-500 font-bold">
-                                        {ZONAS.find(z => z.id === r.zona)?.label} · {r.dias.length ? r.dias.map(d => NOMBRES_DIA[d]).join(', ') : 'Sin días'}
+                                        {ZONAS.find(z => z.id === r.zona)?.label}{r.lugar ? ` ${r.lugar}` : ''} · {r.dias.length ? r.dias.map(d => NOMBRES_DIA[d]).join(', ') : 'Sin días'}
                                         {r.horaSalida ? ` · sale ${r.horaSalida}` : ''}{r.vendedor ? ` · ${r.vendedor}` : ''}
                                     </p>
                                 </div>
@@ -502,11 +504,17 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
                 <div className="space-y-3">
                     <Input placeholder="Nombre (ej. Centro, Vereda La Cabaña)" value={r.nombre} onChange={e => setR({ ...r, nombre: e.target.value })} className="font-bold" />
                     <div className="grid grid-cols-2 gap-2">
-                        <select className={inputCls} value={r.zona} onChange={e => setR({ ...r, zona: e.target.value as ZonaRuta })}>
+                        <select className={inputCls} value={r.zona} onChange={e => setR({ ...r, zona: e.target.value as ZonaRuta })} aria-label="Tipo de lugar">
                             {ZONAS.map(z => <option key={z.id} value={z.id}>{z.label}</option>)}
                         </select>
                         <input type="time" className={inputCls} value={r.horaSalida || ''} onChange={e => setR({ ...r, horaSalida: e.target.value })} title="Hora de salida" />
                     </div>
+                    <Input
+                        placeholder={`Nombre del ${ZONAS.find(z => z.id === r.zona)?.label.toLowerCase() || 'lugar'} (ej. Ciénaga de Oro)`}
+                        aria-label="Nombre del pueblo, municipio o corregimiento"
+                        value={r.lugar || ''}
+                        onChange={e => setR({ ...r, lugar: e.target.value })}
+                    />
                     <div>
                         <input list="vendedores-ruta" className={cn(inputCls, 'w-full')} placeholder="Vendedor habitual" value={r.vendedor || ''} onChange={e => setR({ ...r, vendedor: e.target.value })} />
                         <datalist id="vendedores-ruta">{trabajadores.map(t => <option key={t} value={t} />)}</datalist>
@@ -546,7 +554,7 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
                     <Input placeholder="Notas (ej. portón azul, llamar antes)" value={r.notas || ''} onChange={e => setR({ ...r, notas: e.target.value })} />
                     <Button
                         disabled={!r.nombre.trim()}
-                        onClick={() => onGuardar({ ...r, nombre: r.nombre.trim() })}
+                        onClick={() => onGuardar({ ...r, nombre: r.nombre.trim(), lugar: r.lugar?.trim() || undefined, vendedor: r.vendedor?.trim() || undefined })}
                         className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest"
                     >Guardar ruta</Button>
                 </div>

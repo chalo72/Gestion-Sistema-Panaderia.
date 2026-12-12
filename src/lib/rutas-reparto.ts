@@ -36,6 +36,8 @@ export interface RutaReparto {
     horaSalida?: string; // 'HH:MM'
     paradas: ParadaRuta[];
     notas?: string;
+    /** Nombre del pueblo, municipio o corregimiento (ej. "Ciénaga de Oro") — 2026-12-12. */
+    lugar?: string;
     actualizadoEn: number;
 }
 
@@ -859,6 +861,21 @@ export const cargarDespachosLocal = (): Despacho[] => leerLS<Despacho>(LS_DESPAC
 export interface DbRespaldo {
     getBackup(key: string): Promise<any>;
     saveBackup(key: string, val: any): Promise<void>;
+}
+
+/**
+ * Vendedores para escoger en Nuevo despacho y en la ruta (2026-12-12, pedido de Gonzalo).
+ * Antes solo salían los trabajadores activos de Nómina: un vendedor escrito a mano
+ * no volvía a aparecer. Ahora también salen los que ya están en rutas y despachos.
+ */
+export function nombresVendedores(trabajadores: string[], rutas: { vendedor?: string }[], despachos: { vendedor?: string }[]): string[] {
+    const vistos = new Map<string, string>();
+    for (const nombre of [...trabajadores, ...rutas.map(r => r.vendedor), ...despachos.map(d => d.vendedor)]) {
+        const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+        const k = limpio.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (limpio && !vistos.has(k)) vistos.set(k, limpio);
+    }
+    return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
 export async function cargarDesdeNube(dbx: DbRespaldo): Promise<{ rutas: RutaReparto[]; despachos: Despacho[] }> {
