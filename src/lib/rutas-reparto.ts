@@ -25,6 +25,34 @@ export interface ParadaRuta {
     clienteId: string;
     clienteNombre: string;
     horario?: string; // 'HH:MM' en que normalmente se visita
+    /** Pueblo / corregimiento de la ruta al que pertenece esta tienda (2026-12-12). */
+    pueblo?: string;
+}
+
+export const SIN_PUEBLO = 'Sin pueblo';
+
+/**
+ * Agrupa las tiendas de una ruta por pueblo, en el orden de visita (2026-12-12, Gonzalo:
+ * "Ruta Limón tiene varios pueblos y en cada pueblo varias tiendas").
+ * Las tiendas viejas sin pueblo quedan en el pueblo de la ruta (`lugar`) o en «Sin pueblo».
+ * Un pueblo que aparece de nuevo más adelante se junta con su grupo (no se repite).
+ */
+export function agruparPorPueblo<T extends { pueblo?: string }>(paradas: T[], lugarRuta?: string): { pueblo: string; paradas: T[] }[] {
+    const grupos: { pueblo: string; paradas: T[] }[] = [];
+    const defecto = (lugarRuta || '').trim() || SIN_PUEBLO;
+    for (const p of paradas) {
+        const nombre = (p.pueblo || '').trim() || defecto;
+        const clave = nombre.toLowerCase();
+        let g = grupos.find(x => x.pueblo.toLowerCase() === clave);
+        if (!g) { g = { pueblo: nombre, paradas: [] }; grupos.push(g); }
+        g.paradas.push(p);
+    }
+    return grupos;
+}
+
+/** Junta los grupos de vuelta en una sola lista, poniéndole a cada tienda el nombre de su pueblo. */
+export function aplanarPueblos<T extends { pueblo?: string }>(grupos: { pueblo: string; paradas: T[] }[]): T[] {
+    return grupos.flatMap(g => g.paradas.map(p => ({ ...p, pueblo: g.pueblo === SIN_PUEBLO ? undefined : g.pueblo })));
 }
 
 export interface RutaReparto {
@@ -76,6 +104,8 @@ export interface LineaParada {
 export interface ParadaDespacho {
     clienteId: string;
     clienteNombre: string;
+    /** Pueblo de la ruta donde queda la tienda (2026-12-12). */
+    pueblo?: string;
     visitada: boolean;
     hora?: string; // 'HH:MM' en que realmente se dejó
     lineas: LineaParada[];

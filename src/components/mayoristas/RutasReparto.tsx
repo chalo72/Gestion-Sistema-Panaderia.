@@ -21,8 +21,9 @@ import {
     sincronizarLineasConCarga, nuevoParada, netoParada, creditoParada, fechaLocal, horaLocal,
     cargarDesdeNube, guardarDespachos, guardarRutas, NOMBRES_DIA, catalogoDespacho,
     TOPE_DEVOLUCION_PCT, infraccionesTopeDevolucion, mensajeTopeDevolucion, unidadesParada,
+    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, type ParadaRuta,
     type CatalogoLinea, type ConfigMargenes, type Despacho, type LineaCarga, type MetodoCobro,
-    type MotivoRecogida, type RutaReparto, type ZonaRuta, type AnalisisTienda,
+    type MotivoRecogida, type RutaReparto, type AnalisisTienda,
 } from '@/lib/rutas-reparto';
 
 interface Props {
@@ -39,12 +40,6 @@ interface Props {
 }
 
 type Seccion = 'despachos' | 'rutas' | 'tiendas' | 'casa' | 'vendedores';
-
-const ZONAS: { id: ZonaRuta; label: string }[] = [
-    { id: 'ciudad', label: 'Ciudad' },
-    { id: 'municipio', label: 'Municipio' },
-    { id: 'corregimiento', label: 'Corregimiento' },
-];
 
 const MOTIVOS: { id: MotivoRecogida; label: string }[] = [
     { id: 'sobrante', label: 'Sobrante (vuelve al stock)' },
@@ -449,7 +444,7 @@ function SeccionRutas({ rutas, clientes, onNueva, onEditar, onEliminar }: {
                                 <div>
                                     <p className="font-black text-slate-800 dark:text-slate-100">{r.nombre || 'Sin nombre'}</p>
                                     <p className="text-xs text-slate-500 font-bold">
-                                        {ZONAS.find(z => z.id === r.zona)?.label}{r.lugar ? ` ${r.lugar}` : ''} · {r.dias.length ? r.dias.map(d => NOMBRES_DIA[d]).join(', ') : 'Sin días'}
+                                        {(() => { const n = agruparPorPueblo(r.paradas, r.lugar).length; return `${n} ${n === 1 ? 'pueblo' : 'pueblos'} · ${r.paradas.length} ${r.paradas.length === 1 ? 'tienda' : 'tiendas'}`; })()} · {r.dias.length ? r.dias.map(d => NOMBRES_DIA[d]).join(', ') : 'Sin días'}
                                         {r.horaSalida ? ` · sale ${r.horaSalida}` : ''}{r.vendedor ? ` · ${r.vendedor}` : ''}
                                     </p>
                                 </div>
@@ -463,12 +458,22 @@ function SeccionRutas({ rutas, clientes, onNueva, onEditar, onEliminar }: {
                                     <button onClick={() => onEliminar(r.id)} className="p-1.5 text-slate-300 hover:text-rose-500"><Trash2 className="w-4 h-4" /></button>
                                 </div>
                             </div>
-                            <ol className="text-xs text-slate-600 dark:text-slate-300 font-bold space-y-0.5">
-                                {r.paradas.map((p, i) => (
-                                    <li key={p.clienteId}>{i + 1}. {p.clienteNombre}{p.horario ? ` · ${p.horario}` : ''}</li>
+                            {/* Pueblos de la ruta con sus tiendas (2026-12-12) */}
+                            <div className="space-y-1.5">
+                                {agruparPorPueblo(r.paradas, r.lugar).map(g => (
+                                    <div key={g.pueblo}>
+                                        <p className="text-xs font-black text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                                            <MapPin className="w-3 h-3" /> {g.pueblo} <span className="font-bold text-slate-500">· {g.paradas.length} {g.paradas.length === 1 ? 'tienda' : 'tiendas'}</span>
+                                        </p>
+                                        <ol className="ml-4 text-xs text-slate-700 dark:text-slate-300 font-bold">
+                                            {g.paradas.map((p, i) => (
+                                                <li key={p.clienteId}>{i + 1}. {p.clienteNombre}{p.horario ? ` · ${p.horario}` : ''}</li>
+                                            ))}
+                                        </ol>
+                                    </div>
                                 ))}
-                                {r.paradas.length === 0 && <li className="text-slate-400">Sin tiendas todavía</li>}
-                            </ol>
+                                {r.paradas.length === 0 && <p className="text-xs font-bold text-slate-500">Sin pueblos ni tiendas todavía. Toca «Editar».</p>}
+                            </div>
                         </CardContent>
                     </Card>
                 );
@@ -484,78 +489,176 @@ function SeccionRutas({ rutas, clientes, onNueva, onEditar, onEliminar }: {
 }
 
 function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar }: {
-    ruta: RutaReparto; clientes: { id: string; nombre: string }[]; trabajadores: string[];
+    ruta: RutaReparto; clientes: { id: string; nombre: string; ciudad?: string }[]; trabajadores: string[];
     onCerrar: () => void; onGuardar: (r: RutaReparto) => void;
 }) {
+    // 2026-12-12: la ruta tiene PUEBLOS y cada pueblo sus tiendas en orden de visita
     const [r, setR] = useState<RutaReparto>(ruta);
-    const [agregar, setAgregar] = useState('');
-    const mover = (i: number, dir: -1 | 1) => {
+    const [grupos, setGrupos] = useState<{ pueblo: string; paradas: ParadaRuta[] }[]>(() => {
+        const g = agruparPorPueblo(ruta.paradas, ruta.lugar);
+        return g.length > 0 ? g : [];
+    });
+    const [nuevoPueblo, setNuevoPueblo] = useState('');
+    const usados = new Set(grupos.flatMap(g => g.paradas.map(p => p.clienteId)));
+    const normal = (s?: string) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+    const cambiarGrupo = (gi: number, fn: (g: { pueblo: string; paradas: ParadaRuta[] }) => { pueblo: string; paradas: ParadaRuta[] } | null) =>
+        setGrupos(prev => prev.flatMap((g, i) => {
+            if (i !== gi) return [g];
+            const nuevo = fn(g);
+            return nuevo ? [nuevo] : [];
+        }));
+    const moverPueblo = (gi: number, dir: -1 | 1) => setGrupos(prev => {
+        const j = gi + dir;
+        if (j < 0 || j >= prev.length) return prev;
+        const c = [...prev];
+        [c[gi], c[j]] = [c[j], c[gi]];
+        return c;
+    });
+    const moverTienda = (gi: number, i: number, dir: -1 | 1) => cambiarGrupo(gi, g => {
         const j = i + dir;
-        if (j < 0 || j >= r.paradas.length) return;
-        const p = [...r.paradas];
+        if (j < 0 || j >= g.paradas.length) return g;
+        const p = [...g.paradas];
         [p[i], p[j]] = [p[j], p[i]];
-        setR({ ...r, paradas: p });
+        return { ...g, paradas: p };
+    });
+    const agregarPueblo = () => {
+        const nombre = nuevoPueblo.trim();
+        if (!nombre) return;
+        if (grupos.some(g => normal(g.pueblo) === normal(nombre))) { toast.info(`«${nombre}» ya está en la ruta`); return; }
+        setGrupos([...grupos, { pueblo: nombre, paradas: [] }]);
+        setNuevoPueblo('');
     };
-    const disponibles = clientes.filter(c => !r.paradas.some(p => p.clienteId === c.id));
+
+    const guardar = () => {
+        const paradas = aplanarPueblos(grupos);
+        const pueblos = grupos.map(g => g.pueblo).filter(p => p !== SIN_PUEBLO);
+        onGuardar({
+            ...r,
+            nombre: r.nombre.trim(),
+            paradas,
+            // `lugar` queda con los pueblos para lo que ya lo mostraba
+            lugar: pueblos.join(', ') || undefined,
+            vendedor: r.vendedor?.trim() || undefined,
+        });
+    };
+
     return (
         <Dialog open onOpenChange={v => { if (!v) onCerrar(); }}>
-            <DialogContent className="max-w-lg rounded-3xl max-h-[92vh] overflow-y-auto">
-                <DialogHeader><DialogTitle className="font-black uppercase tracking-tight">Ruta</DialogTitle></DialogHeader>
-                <div className="space-y-3">
-                    <Input placeholder="Nombre (ej. Centro, Vereda La Cabaña)" value={r.nombre} onChange={e => setR({ ...r, nombre: e.target.value })} className="font-bold" />
-                    <div className="grid grid-cols-2 gap-2">
-                        <select className={inputCls} value={r.zona} onChange={e => setR({ ...r, zona: e.target.value as ZonaRuta })} aria-label="Tipo de lugar">
-                            {ZONAS.map(z => <option key={z.id} value={z.id}>{z.label}</option>)}
-                        </select>
-                        <input type="time" className={inputCls} value={r.horaSalida || ''} onChange={e => setR({ ...r, horaSalida: e.target.value })} title="Hora de salida" />
-                    </div>
-                    <Input
-                        placeholder={`Nombre del ${ZONAS.find(z => z.id === r.zona)?.label.toLowerCase() || 'lugar'} (ej. Ciénaga de Oro)`}
-                        aria-label="Nombre del pueblo, municipio o corregimiento"
-                        value={r.lugar || ''}
-                        onChange={e => setR({ ...r, lugar: e.target.value })}
-                    />
-                    <div>
-                        <input list="vendedores-ruta" className={cn(inputCls, 'w-full')} placeholder="Vendedor habitual" value={r.vendedor || ''} onChange={e => setR({ ...r, vendedor: e.target.value })} />
-                        <datalist id="vendedores-ruta">{trabajadores.map(t => <option key={t} value={t} />)}</datalist>
-                    </div>
-                    <div className="flex gap-1 flex-wrap">
-                        {NOMBRES_DIA.map((n, d) => (
-                            <button
-                                key={d}
-                                onClick={() => setR({ ...r, dias: r.dias.includes(d) ? r.dias.filter(x => x !== d) : [...r.dias, d].sort() })}
-                                className={cn('h-8 px-3 rounded-lg text-[11px] font-black border', r.dias.includes(d) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-500 border-slate-200')}
-                            >{n}</button>
-                        ))}
-                    </div>
-                    <div className="space-y-1.5">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Tiendas en orden de visita</p>
-                        {r.paradas.map((p, i) => (
-                            <div key={p.clienteId} className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-2 py-1.5">
-                                <span className="text-xs font-black text-indigo-600 w-5">{i + 1}</span>
-                                <span className="flex-1 text-sm font-bold truncate">{p.clienteNombre}</span>
-                                <input type="time" className={cn(inputCls, 'w-24')} value={p.horario || ''} title="Hora habitual"
-                                    onChange={e => setR({ ...r, paradas: r.paradas.map(x => (x.clienteId === p.clienteId ? { ...x, horario: e.target.value } : x)) })} />
-                                <button onClick={() => mover(i, -1)} className="p-1 text-slate-400"><ArrowUp className="w-4 h-4" /></button>
-                                <button onClick={() => mover(i, 1)} className="p-1 text-slate-400"><ArrowDown className="w-4 h-4" /></button>
-                                <button onClick={() => setR({ ...r, paradas: r.paradas.filter(x => x.clienteId !== p.clienteId) })} className="p-1 text-rose-400"><X className="w-4 h-4" /></button>
+            <DialogContent className="max-w-lg rounded-3xl max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-950 !text-slate-900 dark:!text-slate-100">
+                <DialogHeader><DialogTitle className="font-black uppercase tracking-tight !text-slate-950 dark:!text-white">Ruta</DialogTitle></DialogHeader>
+                <div className="space-y-4">
+                    {/* 1. Datos de la ruta */}
+                    <section className="space-y-2">
+                        <p className="text-xs font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">1 · La ruta</p>
+                        <Input placeholder="Nombre de la ruta (ej. Ruta Limón)" value={r.nombre} onChange={e => setR({ ...r, nombre: e.target.value })} className="font-bold h-11 text-base" />
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className={ndLabelCls} htmlFor="er-vendedor">Vendedor</label>
+                                <input id="er-vendedor" list="vendedores-ruta" className={ndFieldCls} placeholder="Quién la hace" value={r.vendedor || ''} onChange={e => setR({ ...r, vendedor: e.target.value })} />
+                                <datalist id="vendedores-ruta">{trabajadores.map(t => <option key={t} value={t} />)}</datalist>
                             </div>
-                        ))}
-                        <select className={cn(inputCls, 'w-full')} value={agregar}
-                            onChange={e => {
-                                const c = clientes.find(x => x.id === e.target.value);
-                                if (c) setR({ ...r, paradas: [...r.paradas, { clienteId: c.id, clienteNombre: c.nombre }] });
-                                setAgregar('');
-                            }}>
-                            <option value="">+ Agregar tienda…</option>
-                            {disponibles.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                        </select>
-                    </div>
+                            <div>
+                                <label className={ndLabelCls} htmlFor="er-hora">Sale a las</label>
+                                <input id="er-hora" type="time" className={ndFieldCls} value={r.horaSalida || ''} onChange={e => setR({ ...r, horaSalida: e.target.value })} />
+                            </div>
+                        </div>
+                        <div>
+                            <p className={ndLabelCls}>Días que se hace</p>
+                            <div className="flex gap-1 flex-wrap">
+                                {NOMBRES_DIA.map((n, d) => (
+                                    <button
+                                        key={d} type="button"
+                                        onClick={() => setR({ ...r, dias: r.dias.includes(d) ? r.dias.filter(x => x !== d) : [...r.dias, d].sort() })}
+                                        className={cn('h-9 px-3 rounded-lg text-xs font-black border', r.dias.includes(d) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600')}
+                                    >{n}</button>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 2. Pueblos y sus tiendas */}
+                    <section className="space-y-2">
+                        <p className="text-xs font-black uppercase tracking-widest text-slate-700 dark:text-slate-300">2 · Pueblos de la ruta y sus tiendas</p>
+                        <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Agrega cada pueblo o corregimiento en el orden en que pasa el carro, y dentro de cada uno sus tiendas.</p>
+                        {grupos.map((g, gi) => {
+                            const deEsePueblo = clientes.filter(c => !usados.has(c.id) && normal(c.ciudad) && normal(c.ciudad) === normal(g.pueblo));
+                            const otras = clientes.filter(c => !usados.has(c.id) && !deEsePueblo.includes(c));
+                            return (
+                                <div key={g.pueblo + gi} className="rounded-2xl border-2 border-indigo-100 dark:border-indigo-900 bg-indigo-50/40 dark:bg-indigo-950/20 p-2 space-y-1.5">
+                                    <div className="flex items-center gap-1.5">
+                                        <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
+                                        <input
+                                            aria-label="Nombre del pueblo"
+                                            className="flex-1 min-w-0 bg-transparent text-sm font-black text-slate-900 dark:text-white outline-none border-b border-transparent focus:border-indigo-400"
+                                            value={g.pueblo}
+                                            onChange={e => cambiarGrupo(gi, x => ({ ...x, pueblo: e.target.value }))}
+                                        />
+                                        <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 shrink-0">{g.paradas.length} {g.paradas.length === 1 ? 'tienda' : 'tiendas'}</span>
+                                        <button type="button" aria-label="Subir pueblo" onClick={() => moverPueblo(gi, -1)} className="p-1 text-slate-500"><ArrowUp className="w-4 h-4" /></button>
+                                        <button type="button" aria-label="Bajar pueblo" onClick={() => moverPueblo(gi, 1)} className="p-1 text-slate-500"><ArrowDown className="w-4 h-4" /></button>
+                                        <button type="button" aria-label="Quitar pueblo"
+                                            onClick={() => {
+                                                if (g.paradas.length > 0) { toast.info('Primero quita sus tiendas (o muévelas a otro pueblo).'); return; }
+                                                cambiarGrupo(gi, () => null);
+                                            }}
+                                            className="p-1 text-rose-500"><X className="w-4 h-4" /></button>
+                                    </div>
+                                    {g.paradas.map((p, i) => (
+                                        <div key={p.clienteId} className="flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5">
+                                            <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 w-5">{i + 1}</span>
+                                            <span className="flex-1 min-w-0 text-sm font-bold truncate">{p.clienteNombre}</span>
+                                            <input type="time" className={cn(inputCls, 'w-[5.5rem]')} value={p.horario || ''} title="Hora habitual" aria-label={`Hora habitual en ${p.clienteNombre}`}
+                                                onChange={e => cambiarGrupo(gi, x => ({ ...x, paradas: x.paradas.map(y => (y.clienteId === p.clienteId ? { ...y, horario: e.target.value } : y)) }))} />
+                                            <button type="button" aria-label="Subir tienda" onClick={() => moverTienda(gi, i, -1)} className="p-1 text-slate-500"><ArrowUp className="w-4 h-4" /></button>
+                                            <button type="button" aria-label="Bajar tienda" onClick={() => moverTienda(gi, i, 1)} className="p-1 text-slate-500"><ArrowDown className="w-4 h-4" /></button>
+                                            <button type="button" aria-label={`Quitar ${p.clienteNombre}`} onClick={() => cambiarGrupo(gi, x => ({ ...x, paradas: x.paradas.filter(y => y.clienteId !== p.clienteId) }))} className="p-1 text-rose-500"><X className="w-4 h-4" /></button>
+                                        </div>
+                                    ))}
+                                    <select
+                                        className={ndFieldCls}
+                                        value=""
+                                        aria-label={`Agregar tienda en ${g.pueblo}`}
+                                        onChange={e => {
+                                            const c = clientes.find(x => x.id === e.target.value);
+                                            if (c) cambiarGrupo(gi, x => ({ ...x, paradas: [...x.paradas, { clienteId: c.id, clienteNombre: c.nombre, pueblo: x.pueblo }] }));
+                                        }}>
+                                        <option value="" className={ndOptionCls}>+ Agregar tienda en {g.pueblo}…</option>
+                                        {deEsePueblo.length > 0 && (
+                                            <optgroup label={`De ${g.pueblo}`}>
+                                                {deEsePueblo.map(c => <option key={c.id} value={c.id} className={ndOptionCls}>{c.nombre}</option>)}
+                                            </optgroup>
+                                        )}
+                                        <optgroup label={deEsePueblo.length > 0 ? 'Otras tiendas' : 'Tiendas'}>
+                                            {otras.map(c => <option key={c.id} value={c.id} className={ndOptionCls}>{c.nombre}{c.ciudad ? ` · ${c.ciudad}` : ''}</option>)}
+                                        </optgroup>
+                                    </select>
+                                </div>
+                            );
+                        })}
+                        <div className="flex gap-2">
+                            <input
+                                className={ndFieldCls}
+                                placeholder="Nombre del pueblo (ej. Limón, Cadillo)"
+                                aria-label="Nuevo pueblo"
+                                value={nuevoPueblo}
+                                onChange={e => setNuevoPueblo(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarPueblo(); } }}
+                            />
+                            <Button type="button" onClick={agregarPueblo} disabled={!nuevoPueblo.trim()} className="h-9 shrink-0 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black gap-1">
+                                <Plus className="w-4 h-4" /> Pueblo
+                            </Button>
+                        </div>
+                        {grupos.length === 0 && (
+                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300">Empieza escribiendo el primer pueblo de la ruta y tocando «+ Pueblo».</p>
+                        )}
+                    </section>
+
                     <Input placeholder="Notas (ej. portón azul, llamar antes)" value={r.notas || ''} onChange={e => setR({ ...r, notas: e.target.value })} />
                     <Button
                         disabled={!r.nombre.trim()}
-                        onClick={() => onGuardar({ ...r, nombre: r.nombre.trim(), lugar: r.lugar?.trim() || undefined, vendedor: r.vendedor?.trim() || undefined })}
-                        className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest"
+                        onClick={guardar}
+                        className="w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-sm tracking-widest"
                     >Guardar ruta</Button>
                 </div>
             </DialogContent>
@@ -571,6 +674,8 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
     onCerrar: () => void; onCrear: (d: Despacho) => void;
     onCrearPan?: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
 }) {
+    // 2026-12-12 (Gonzalo: "se ve enredado"): por pasos → 1 Ruta · 2 Pan · 3 Revisar
+    const [paso, setPaso] = useState<1 | 2 | 3>(1);
     const [rutaId, setRutaId] = useState('');
     const [vendedor, setVendedor] = useState('');
     const [fecha, setFecha] = useState(fechaLocal());
@@ -579,6 +684,7 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
     const [verTodo, setVerTodo] = useState(false);
     const [creandoPan, setCreandoPan] = useState(false);
     const ruta = rutas.find(r => r.id === rutaId);
+    const pueblos = useMemo(() => (ruta ? agruparPorPueblo(ruta.paradas, ruta.lugar) : []), [ruta]);
 
     useEffect(() => { if (ruta?.vendedor && !vendedor) setVendedor(ruta.vendedor); }, [rutaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -586,12 +692,11 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
     const base = useMemo(() => catalogoDespacho(catalogo, verTodo), [catalogo, verTodo]);
     const resultados = useMemo(() => {
         const q = busca.trim().toLowerCase();
-        // Sin escribir nada se ve todo el catálogo ordenado por categoría (antes salía vacío)
         const orden = (x: CatalogoLinea, y: CatalogoLinea) => (x.categoria || '').localeCompare(y.categoria || '') || x.nombre.localeCompare(y.nombre);
-        if (!q) return [...base].sort(orden);
-        // Incluye ya cargados para poder deseleccionar/quitar desde la lista
-        return base.filter(c => c.nombre.toLowerCase().includes(q) || (c.categoria || '').toLowerCase().includes(q)).sort(orden).slice(0, 60);
-    }, [busca, base]);
+        const sinCargar = base.filter(c => !carga.some(l => l.productoId === c.productoId));
+        if (!q) return [...sinCargar].sort(orden);
+        return sinCargar.filter(c => c.nombre.toLowerCase().includes(q) || (c.categoria || '').toLowerCase().includes(q)).sort(orden).slice(0, 60);
+    }, [busca, base, carga]);
 
     const sugerir = () => {
         if (!ruta || ruta.paradas.length === 0) { toast.info('Elige una ruta con tiendas para sugerir la carga.'); return; }
@@ -610,22 +715,45 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
         toast.success('Carga sugerida según lo que rotó en cada tienda. Ajústala si quieres.');
     };
 
-    const quitarDeCarga = (productoId: string) => setCarga(carga.filter(x => x.productoId !== productoId));
+    const lineaDe = (c: CatalogoLinea): LineaCarga => ({
+        productoId: c.productoId,
+        nombre: c.nombre,
+        cantidad: 10,
+        precioUnit: Math.round(c.precioMayorista),
+        costoUnit: Math.round(c.costo),
+        precioPublico: Math.round(c.pvp || 0) || undefined,
+    });
     const agregarACarga = (c: CatalogoLinea) => {
-        if (carga.some(l => l.productoId === c.productoId)) {
-            quitarDeCarga(c.productoId);
-            return;
-        }
-        setCarga([...carga, {
-            productoId: c.productoId,
-            nombre: c.nombre,
-            cantidad: 10,
-            precioUnit: Math.round(c.precioMayorista),
-            costoUnit: Math.round(c.costo),
-            precioPublico: Math.round(c.pvp || 0) || undefined,
-        }]);
+        if (carga.some(l => l.productoId === c.productoId)) return;
+        setCarga([...carga, lineaDe(c)]);
         setBusca('');
     };
+    const cambiarLinea = (productoId: string, cambio: Partial<LineaCarga>) =>
+        setCarga(carga.map(x => (x.productoId === productoId ? { ...x, ...cambio } : x)));
+    const quitarDeCarga = (productoId: string) => setCarga(carga.filter(x => x.productoId !== productoId));
+
+    const cargaValida = carga.filter(c => c.cantidad > 0);
+    const totalUnidades = cargaValida.reduce((s, l) => s + l.cantidad, 0);
+    const totalMayor = cargaValida.reduce((s, l) => s + l.cantidad * l.precioUnit, 0);
+    const totalCosto = cargaValida.reduce((s, l) => s + l.cantidad * (l.costoUnit || 0), 0);
+    const pesos = (v: number) => `$${Math.round(v).toLocaleString('es-CO')}`;
+
+    const crear = () => onCrear({
+        id: generateUUID(),
+        fecha,
+        vendedor: vendedor.trim(),
+        rutaId: ruta?.id,
+        rutaNombre: ruta?.nombre || 'Sin ruta',
+        estado: 'cargado',
+        horaSalida: ruta?.horaSalida,
+        carga: cargaValida,
+        // Las tiendas salen en el orden de la ruta, cada una con su pueblo
+        paradas: aplanarPueblos(pueblos).map(p => ({ ...nuevoParada({ id: p.clienteId, nombre: p.clienteNombre }), pueblo: p.pueblo, hora: undefined })),
+        regreso: [],
+        actualizadoEn: 0, // guardarDespacho le pone la hora real al guardar
+    });
+
+    const PASOS = [{ n: 1, t: 'Ruta' }, { n: 2, t: 'Pan' }, { n: 3, t: 'Revisar' }] as const;
 
     return (
         <Dialog open onOpenChange={v => { if (!v) onCerrar(); }}>
@@ -637,228 +765,224 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
                 )}
             >
                 <DialogHeader>
-                    <DialogTitle className="font-black uppercase tracking-tight !text-slate-950 dark:!text-white">
-                        Nuevo despacho · Carga del carro
-                    </DialogTitle>
-                    <p className="text-sm font-bold !text-slate-800 dark:!text-slate-100">
-                        Antes de salir: elige ruta, vendedor y el pan que lleva el carro (cantidad y precio al mayor).
-                        En cada tienda, al abrir el despacho, se anota cuánto se dejó y cuánto regresó.
-                        Aquí no se reparte por tienda todavía (eso se hace en la visita).
-                    </p>
+                    <DialogTitle className="font-black uppercase tracking-tight !text-slate-950 dark:!text-white">Nuevo despacho</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-3 !text-slate-900 dark:!text-slate-100">
-                    <div className="grid grid-cols-2 gap-2">
+                {/* Pasos */}
+                <ol className="grid grid-cols-3 gap-1.5" aria-label="Pasos del despacho">
+                    {PASOS.map(p => (
+                        <li key={p.n}>
+                            <button
+                                type="button"
+                                disabled={p.n > paso}
+                                onClick={() => setPaso(p.n)}
+                                aria-current={paso === p.n ? 'step' : undefined}
+                                className={cn(
+                                    'w-full h-10 rounded-xl text-xs font-black uppercase tracking-wide border-2',
+                                    paso === p.n ? 'bg-indigo-600 border-indigo-600 text-white'
+                                        : p.n < paso ? 'bg-indigo-50 border-indigo-200 text-indigo-800 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-200'
+                                            : 'bg-white border-slate-200 text-slate-500 dark:bg-slate-900 dark:border-slate-700',
+                                )}
+                            >{p.n < paso ? '✓ ' : `${p.n}. `}{p.t}</button>
+                        </li>
+                    ))}
+                </ol>
+
+                {paso === 1 && (
+                    <div className="space-y-3">
                         <div>
-                            <label className={ndLabelCls} htmlFor="nd-ruta">Ruta</label>
-                            <select id="nd-ruta" className={ndFieldCls} value={rutaId} onChange={e => setRutaId(e.target.value)}>
+                            <label className={ndLabelCls} htmlFor="nd-ruta">¿Qué ruta sale?</label>
+                            <select id="nd-ruta" className={cn(ndFieldCls, 'h-11 text-base')} value={rutaId} onChange={e => setRutaId(e.target.value)}>
                                 <option value="" className={ndOptionCls}>Elegir ruta…</option>
                                 {rutas.map(r => (
                                     <option key={r.id} value={r.id} className={ndOptionCls}>{r.nombre}</option>
                                 ))}
                             </select>
+                            {rutas.length === 0 && <p className="mt-1 text-xs font-bold text-amber-700 dark:text-amber-300">Aún no tienes rutas. Créalas en la pestaña Rutas (con sus pueblos y tiendas).</p>}
                         </div>
-                        <div>
-                            <label className={ndLabelCls} htmlFor="nd-fecha">Fecha</label>
-                            <input id="nd-fecha" type="date" className={ndFieldCls} value={fecha} onChange={e => setFecha(e.target.value)} />
+                        {ruta && (
+                            <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 space-y-1.5">
+                                {pueblos.length === 0 && <p className="text-sm font-bold">Esta ruta no tiene tiendas todavía. Puedes agregarlas después en el despacho.</p>}
+                                {pueblos.map(g => (
+                                    <div key={g.pueblo}>
+                                        <p className="text-xs font-black text-indigo-800 dark:text-indigo-200 flex items-center gap-1"><MapPin className="w-3 h-3" /> {g.pueblo}</p>
+                                        <p className="ml-4 text-xs font-bold text-slate-700 dark:text-slate-300">{g.paradas.map(p => p.clienteNombre).join(' · ')}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className={ndLabelCls} htmlFor="nd-vendedor">Vendedor</label>
+                                <input id="nd-vendedor" list="vendedores-desp" className={ndFieldCls} placeholder="Quién sale" value={vendedor} onChange={e => setVendedor(e.target.value)} />
+                                <datalist id="vendedores-desp">{trabajadores.map(t => <option key={t} value={t} />)}</datalist>
+                            </div>
+                            <div>
+                                <label className={ndLabelCls} htmlFor="nd-fecha">Fecha</label>
+                                <input id="nd-fecha" type="date" className={ndFieldCls} value={fecha} onChange={e => setFecha(e.target.value)} />
+                            </div>
                         </div>
+                        <Button
+                            disabled={!vendedor.trim()}
+                            onClick={() => setPaso(2)}
+                            className="w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-sm tracking-widest"
+                        >Siguiente: cargar el pan</Button>
+                        {!vendedor.trim() && <p className="text-xs font-bold text-slate-600 dark:text-slate-400 text-center">Escribe el vendedor para seguir.</p>}
                     </div>
-                    <div>
-                        <label className={ndLabelCls} htmlFor="nd-vendedor">Vendedor que sale</label>
-                        <input
-                            id="nd-vendedor"
-                            list="vendedores-desp"
-                            className={ndFieldCls}
-                            placeholder="Nombre del vendedor"
-                            value={vendedor}
-                            onChange={e => setVendedor(e.target.value)}
-                        />
-                        <datalist id="vendedores-desp">{trabajadores.map(t => <option key={t} value={t} />)}</datalist>
-                    </div>
+                )}
 
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <p className="text-sm font-black !text-slate-950 dark:!text-white">Pan que se lleva en el carro</p>
-                        <button
-                            type="button"
-                            onClick={sugerir}
-                            className="text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-300 flex items-center gap-1"
-                        >
-                            <Lightbulb className="w-3 h-3" /> Sugerir por rotación
-                        </button>
-                    </div>
-                    <div className="relative">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                            <label className={cn(ndLabelCls, 'mb-0')} htmlFor="nd-busca">{verTodo ? 'Buscar producto (todos)' : 'Buscar pan para cargar'}</label>
-                            <button
-                                type="button"
-                                onClick={() => setVerTodo(v => !v)}
-                                className="text-xs font-black text-indigo-700 dark:text-indigo-300 underline"
-                            >
-                                {verTodo ? 'Ver solo panes' : 'Ver todos los productos'}
-                            </button>
+                {paso === 2 && (
+                    <div className="space-y-3">
+                        {/* Lo que ya va en el carro */}
+                        <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 p-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-sm font-black !text-slate-950 dark:!text-white flex items-center gap-1.5"><Truck className="w-4 h-4" /> En el carro</p>
+                                <span className="text-xs font-black text-indigo-800 dark:text-indigo-200">{cargaValida.length} panes · {totalUnidades} unidades</span>
+                            </div>
+                            {carga.length === 0 && <p className="text-sm font-bold text-slate-700 dark:text-slate-300">Todavía vacío. Toca un pan de la lista de abajo para agregarlo.</p>}
+                            {carga.map(l => (
+                                <div key={l.productoId} className="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 p-2 space-y-1.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="flex-1 min-w-0 text-sm font-black truncate">{l.nombre}</span>
+                                        <div className="flex items-center gap-1" role="group" aria-label={`Cantidad de ${l.nombre}`}>
+                                            <button type="button" aria-label="Uno menos" onClick={() => cambiarLinea(l.productoId, { cantidad: Math.max(0, l.cantidad - 1) })} className="h-9 w-9 rounded-lg border border-slate-300 dark:border-slate-600 text-lg font-black">−</button>
+                                            <input type="number" min={0} inputMode="numeric" className={cn(ndFieldCls, 'w-16 h-9 text-center text-base')} value={l.cantidad || ''} aria-label={`Cantidad ${l.nombre}`}
+                                                onChange={e => cambiarLinea(l.productoId, { cantidad: num(e.target.value) })} />
+                                            <button type="button" aria-label="Uno más" onClick={() => cambiarLinea(l.productoId, { cantidad: l.cantidad + 1 })} className="h-9 w-9 rounded-lg border border-slate-300 dark:border-slate-600 text-lg font-black">+</button>
+                                        </div>
+                                        <button type="button" onClick={() => quitarDeCarga(l.productoId)} className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" aria-label={`Quitar ${l.nombre}`}>
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Precio tienda (mayor)
+                                            <input type="number" min={0} inputMode="numeric" className={cn(ndFieldCls, 'mt-0.5')} value={l.precioUnit || ''}
+                                                onChange={e => cambiarLinea(l.productoId, { precioUnit: num(e.target.value) })} />
+                                        </label>
+                                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Precio casa en casa
+                                            <input type="number" min={0} inputMode="numeric" className={cn(ndFieldCls, 'mt-0.5')} value={l.precioPublico || ''}
+                                                onChange={e => cambiarLinea(l.productoId, { precioPublico: num(e.target.value) || undefined })} />
+                                        </label>
+                                    </div>
+                                    <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Costo {pesos(l.costoUnit || 0)} c/u</p>
+                                </div>
+                            ))}
                         </div>
-                        <Input
-                            id="nd-busca"
-                            placeholder="Escribe el nombre del pan…"
-                            value={busca}
-                            onChange={e => setBusca(e.target.value)}
-                            className={cn(
-                                ndFieldCls,
-                                'shadow-none',
-                                'placeholder:!text-slate-500 dark:placeholder:!text-slate-400',
-                            )}
-                        />
-                        {resultados.length > 0 && (
-                            <div className="mt-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 shadow-sm max-h-64 overflow-y-auto">
-                                {resultados.map(c => {
-                                    const ya = carga.some(l => l.productoId === c.productoId);
-                                    return (
+
+                        {/* Agregar pan */}
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <label className={cn(ndLabelCls, 'mb-0')} htmlFor="nd-busca">Agregar pan</label>
+                                <div className="flex items-center gap-3">
+                                    <button type="button" onClick={sugerir} className="text-xs font-black text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                                        <Lightbulb className="w-3.5 h-3.5" /> Sugerir carga
+                                    </button>
+                                    <button type="button" onClick={() => setVerTodo(v => !v)} className="text-xs font-black text-indigo-700 dark:text-indigo-300 underline">
+                                        {verTodo ? 'Solo panes' : 'Todos los productos'}
+                                    </button>
+                                </div>
+                            </div>
+                            <Input
+                                id="nd-busca"
+                                placeholder="Buscar pan por nombre…"
+                                value={busca}
+                                onChange={e => setBusca(e.target.value)}
+                                className={cn(ndFieldCls, 'h-11 text-base shadow-none')}
+                            />
+                            {resultados.length > 0 && (
+                                <div className="rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                                    {resultados.map(c => (
                                         <button
                                             key={c.productoId}
                                             type="button"
-                                            className={cn(
-                                                'w-full text-left px-3 py-2.5 text-sm font-bold flex justify-between items-start gap-2',
-                                                '!text-slate-900 dark:!text-slate-100',
-                                                ya ? 'bg-indigo-50 dark:bg-indigo-950/50' : 'hover:bg-indigo-50 dark:hover:bg-indigo-950/40',
-                                            )}
+                                            className="w-full text-left px-3 py-2.5 flex justify-between items-center gap-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
                                             onClick={() => agregarACarga(c)}
                                         >
                                             <span className="min-w-0">
-                                                <span className="block truncate">{c.nombre}{c.categoria ? <span className="text-[10px] font-bold text-slate-500"> · {c.categoria}</span> : null}</span>
-                                                <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
-                                                    Costo {Math.round(c.costo).toLocaleString('es-CO')} · Mayoreo {Math.round(c.precioMayorista).toLocaleString('es-CO')}
-                                                    {ya ? ' · toca otra vez para quitar' : ''}
-                                                </span>
+                                                <span className="block text-sm font-bold truncate !text-slate-900 dark:!text-slate-100">{c.nombre}</span>
+                                                <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">Tienda {pesos(c.precioMayorista)} · costo {pesos(c.costo)}</span>
                                             </span>
-                                            <span className="shrink-0 text-indigo-700 dark:text-indigo-300 text-xs font-black uppercase pt-0.5">
-                                                {ya ? 'Quitar' : 'Agregar'}
-                                            </span>
+                                            <Plus className="w-5 h-5 shrink-0 text-indigo-700 dark:text-indigo-300" aria-label="Agregar" />
                                         </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        {resultados.length === 0 && (
-                            <p className="mt-1 text-sm font-bold !text-slate-800 dark:!text-slate-100">
-                                {busca.trim() ? `No hay ningún pan llamado "${busca.trim()}".` : 'No hay panes en el catálogo (categoría Panes).'}
-                            </p>
-                        )}
-                        {onCrearPan && !creandoPan && (
-                            <button
-                                type="button"
-                                onClick={() => setCreandoPan(true)}
-                                className="mt-2 w-full h-11 rounded-xl border-2 border-dashed border-indigo-400 text-indigo-700 dark:text-indigo-300 text-sm font-black flex items-center justify-center gap-1"
-                            >
-                                <Plus className="w-4 h-4" /> {busca.trim() && resultados.length === 0 ? `Crear "${busca.trim()}" como pan nuevo` : 'Pan nuevo (no está en la lista)'}
-                            </button>
-                        )}
-                        {onCrearPan && creandoPan && (
-                            <div className="mt-2">
+                                    ))}
+                                </div>
+                            )}
+                            {resultados.length === 0 && (
+                                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                                    {busca.trim() ? `No hay ningún pan llamado "${busca.trim()}".` : 'Ya agregaste todos los panes de la lista.'}
+                                </p>
+                            )}
+                            {onCrearPan && !creandoPan && (
+                                <button type="button" onClick={() => setCreandoPan(true)} className="text-xs font-black text-indigo-700 dark:text-indigo-300 underline">
+                                    {busca.trim() && resultados.length === 0 ? `Crear "${busca.trim()}" como pan nuevo` : '¿No está el pan? Crearlo'}
+                                </button>
+                            )}
+                            {onCrearPan && creandoPan && (
                                 <CrearPanRapido
                                     nombreInicial={busca.trim()}
                                     onCancelar={() => setCreandoPan(false)}
                                     onCrear={async datos => {
                                         const nuevo = await onCrearPan(datos);
                                         if (!nuevo) return null;
-                                        setCarga(prev => prev.some(l => l.productoId === nuevo.productoId) ? prev : [...prev, {
-                                            productoId: nuevo.productoId,
-                                            nombre: nuevo.nombre,
-                                            cantidad: 10,
-                                            precioUnit: Math.round(nuevo.precioMayorista),
-                                            costoUnit: Math.round(nuevo.costo),
-                                            precioPublico: Math.round(nuevo.pvp || 0) || undefined,
-                                        }]);
+                                        setCarga(prev => prev.some(l => l.productoId === nuevo.productoId) ? prev : [...prev, lineaDe(nuevo)]);
                                         setBusca('');
                                         setCreandoPan(false);
                                         return nuevo;
                                     }}
                                 />
-                            </div>
-                        )}
-                    </div>
-
-                    {carga.length > 0 && (
-                        <div className="grid grid-cols-[1fr_3.5rem_4.5rem_4.5rem_1.75rem] gap-1.5 px-1 text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-400">
-                            <span>Producto</span>
-                            <span className="text-center">Cant.</span>
-                            <span className="text-center">Mayor</span>
-                            <span className="text-center">Público</span>
-                            <span />
+                            )}
                         </div>
-                    )}
-                    <div className="space-y-1.5">
-                        {carga.map(l => (
-                            <div
-                                key={l.productoId}
-                                className="grid grid-cols-[1fr_3.5rem_4.5rem_4.5rem_1.75rem] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/80 px-2 py-1.5"
-                            >
-                                <div className="min-w-0">
-                                    <span className="block text-sm font-bold truncate !text-slate-900 dark:!text-slate-100">{l.nombre}</span>
-                                    <span className="block text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                                        Costo {Math.round(l.costoUnit || 0).toLocaleString('es-CO')}
-                                    </span>
-                                </div>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className={cn(ndFieldCls, 'text-center')}
-                                    value={l.cantidad || ''}
-                                    title="Cantidad en el carro"
-                                    aria-label={`Cantidad ${l.nombre}`}
-                                    onChange={e => setCarga(carga.map(x => (x.productoId === l.productoId ? { ...x, cantidad: num(e.target.value) } : x)))}
-                                />
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className={cn(ndFieldCls, 'text-center')}
-                                    value={l.precioUnit || ''}
-                                    title="Precio mayoreo (venta a la tienda)"
-                                    aria-label={`Precio mayoreo ${l.nombre}`}
-                                    onChange={e => setCarga(carga.map(x => (x.productoId === l.productoId ? { ...x, precioUnit: num(e.target.value) } : x)))}
-                                />
-                                <input
-                                    type="number"
-                                    min={0}
-                                    className={cn(ndFieldCls, 'text-center px-1')}
-                                    value={l.precioPublico || ''}
-                                    title="Precio al público (venta casa en casa)"
-                                    aria-label={`Precio al público ${l.nombre}`}
-                                    onChange={e => setCarga(carga.map(x => (x.productoId === l.productoId ? { ...x, precioPublico: num(e.target.value) || undefined } : x)))}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => quitarDeCarga(l.productoId)}
-                                    className="p-1 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                                    title="Quitar de la carga"
-                                    aria-label={`Quitar ${l.nombre}`}
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-                        ))}
-                        {carga.length === 0 && (
-                            <p className="text-sm font-bold !text-slate-800 dark:!text-slate-100">
-                                Busca el pan, agrégalo, pon cuántos lleva, el precio por mayor (tienda) y el precio al público (casa en casa). Luego, en la tienda, decides cuánto dejar de esa carga.
-                            </p>
-                        )}
+
+                        <div className="grid grid-cols-[auto_1fr] gap-2">
+                            <Button variant="outline" onClick={() => setPaso(1)} className="h-12 rounded-xl font-black">Atrás</Button>
+                            <Button
+                                disabled={cargaValida.length === 0}
+                                onClick={() => setPaso(3)}
+                                className="h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-sm tracking-widest"
+                            >Siguiente: revisar</Button>
+                        </div>
                     </div>
-                    <Button
-                        disabled={!vendedor.trim() || carga.length === 0}
-                        onClick={() => onCrear({
-                            id: generateUUID(),
-                            fecha,
-                            vendedor: vendedor.trim(),
-                            rutaId: ruta?.id,
-                            rutaNombre: ruta?.nombre || 'Sin ruta',
-                            estado: 'cargado',
-                            horaSalida: ruta?.horaSalida,
-                            carga: carga.filter(c => c.cantidad > 0),
-                            paradas: (ruta?.paradas || []).map(p => ({ ...nuevoParada({ id: p.clienteId, nombre: p.clienteNombre }), hora: undefined })),
-                            regreso: [],
-                            actualizadoEn: Date.now(),
-                        })}
-                        className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest"
-                    >Crear despacho</Button>
-                </div>
+                )}
+
+                {paso === 3 && (
+                    <div className="space-y-3">
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-1 text-sm">
+                            <p><span className="font-bold text-slate-600 dark:text-slate-400">Ruta:</span> <b>{ruta?.nombre || 'Sin ruta'}</b></p>
+                            <p><span className="font-bold text-slate-600 dark:text-slate-400">Vendedor:</span> <b>{vendedor.trim()}</b> · <span className="font-bold text-slate-600 dark:text-slate-400">Fecha:</span> <b>{fecha}</b></p>
+                            {pueblos.length > 0 && (
+                                <p><span className="font-bold text-slate-600 dark:text-slate-400">Pasa por:</span> <b>{pueblos.map(g => `${g.pueblo} (${g.paradas.length})`).join(' → ')}</b></p>
+                            )}
+                        </div>
+                        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                            <div className="grid grid-cols-[1fr_3rem_4.5rem_4.5rem] gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 text-[10px] font-black uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                                <span>Pan</span><span className="text-right">Cant.</span><span className="text-right">Tienda</span><span className="text-right">Casa</span>
+                            </div>
+                            {cargaValida.map(l => (
+                                <div key={l.productoId} className="grid grid-cols-[1fr_3rem_4.5rem_4.5rem] gap-1 px-3 py-1.5 text-sm border-t border-slate-100 dark:border-slate-800 tabular-nums">
+                                    <span className="font-bold truncate">{l.nombre}</span>
+                                    <span className="text-right font-black">{l.cantidad}</span>
+                                    <span className="text-right">{pesos(l.precioUnit)}</span>
+                                    <span className="text-right">{l.precioPublico ? pesos(l.precioPublico) : '—'}</span>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                            <div className="rounded-xl bg-slate-50 dark:bg-slate-900 p-2"><p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">Unidades</p><p className="text-base font-black tabular-nums">{totalUnidades}</p></div>
+                            <div className="rounded-xl bg-slate-50 dark:bg-slate-900 p-2"><p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">Vale al mayor</p><p className="text-base font-black tabular-nums">{pesos(totalMayor)}</p></div>
+                            <div className="rounded-xl bg-slate-50 dark:bg-slate-900 p-2"><p className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-400">Costo</p><p className="text-base font-black tabular-nums">{pesos(totalCosto)}</p></div>
+                        </div>
+                        <p className={cn('text-sm font-bold text-center', totalMayor - totalCosto >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
+                            Si se vende todo a las tiendas, la ganancia es {pesos(totalMayor - totalCosto)}.
+                        </p>
+                        <div className="grid grid-cols-[auto_1fr] gap-2">
+                            <Button variant="outline" onClick={() => setPaso(2)} className="h-12 rounded-xl font-black">Atrás</Button>
+                            <Button
+                                disabled={!vendedor.trim() || cargaValida.length === 0}
+                                onClick={crear}
+                                className="h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-sm tracking-widest"
+                            >Crear despacho</Button>
+                        </div>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );
@@ -965,15 +1089,24 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             </select>
                         )}
                     </div>
-                    {d.paradas.map(p => {
+                    {d.paradas.map((p, idx) => {
                         const neto = netoParada(p);
                         const pendiente = creditoParada(p);
                         const abre = abierta === p.clienteId;
                         const uParada = unidadesParada(p);
                         const pctDevParada = uParada.dejado > 0 ? (uParada.recogido / uParada.dejado) * 100 : (uParada.recogido > 0 ? 100 : 0);
                         const sobreTope = infraccionesDev.some(i => i.clienteId === p.clienteId);
+                        // Encabezado del pueblo cuando empieza uno nuevo (2026-12-12)
+                        const pueblo = (p.pueblo || '').trim();
+                        const nuevoPueblo = !!pueblo && (idx === 0 || pueblo.toLowerCase() !== (d.paradas[idx - 1].pueblo || '').trim().toLowerCase());
                         return (
-                            <div key={p.clienteId} className={cn('rounded-2xl border', sobreTope ? 'border-rose-300 bg-rose-50/50 dark:bg-rose-950/20' : p.visitada ? 'border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/10' : 'border-slate-200 dark:border-slate-700')}>
+                            <div key={p.clienteId} className="space-y-1.5">
+                            {nuevoPueblo && (
+                                <p className="pt-1 text-xs font-black uppercase tracking-wide text-indigo-800 dark:text-indigo-200 flex items-center gap-1">
+                                    <MapPin className="w-3.5 h-3.5" /> {pueblo}
+                                </p>
+                            )}
+                            <div className={cn('rounded-2xl border', sobreTope ? 'border-rose-300 bg-rose-50/50 dark:bg-rose-950/20' : p.visitada ? 'border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/10' : 'border-slate-200 dark:border-slate-700')}>
                                 <button className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left" onClick={() => setAbierta(abre ? null : p.clienteId)}>
                                     <span className="flex items-center gap-2 min-w-0">
                                         {sobreTope ? <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" /> : p.visitada ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <Store className="w-4 h-4 text-slate-400 shrink-0" />}
@@ -1062,6 +1195,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                                         </p>
                                     </div>
                                 )}
+                            </div>
                             </div>
                         );
                     })}
