@@ -182,3 +182,15 @@ describe('utilidades', () => {
         expect(r[0].v).toBe('b');
     });
 });
+
+import { nombresVendedores } from './rutas-reparto';
+
+describe('nombresVendedores (2026-12-12)', () => {
+    it('un vendedor escrito a mano en un despacho vuelve a salir aunque no esté en Nómina', () => {
+        expect(nombresVendedores(['Ana'], [{ vendedor: 'Luis' }], [{ vendedor: 'Pedro Guineo' }, { vendedor: '' }]))
+            .toEqual(['Ana', 'Luis', 'Pedro Guineo']);
+    });
+    it('no repite el mismo nombre con mayúsculas, tildes o espacios de más', () => {
+        expect(nombresVendedores(['José'], [{ vendedor: ' jose ' }], [{ vendedor: 'JOSÉ' }])).toEqual(['José']);
+    });
+});
