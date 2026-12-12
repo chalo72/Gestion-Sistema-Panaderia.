@@ -19,6 +19,9 @@ import { sumarConsumo, creditoConsumoAbierto, historialCliente } from '@/lib/con
 import { DetalleCuentaCliente } from '@/components/consumo/DetalleCuentaCliente';
 import { achicarFoto } from '@/lib/achicar-foto';
 import { OrigenCredito, HistorialCredito } from '@/components/nomina/HistorialCredito';
+import { CobrarModal } from '@/components/consumo/CobrarModal';
+import { pagoCliente, pagoTrabajador, ultimosPagosCliente } from '@/lib/cobro-consumo';
+import type { MetodoPago } from '@/types';
 
 const PREFIJO_CLIENTE = 'cli:';
 
@@ -60,6 +63,10 @@ export default function FiadosEmpleados({
 
   const [filtroTrabajador, setFiltroTrabajador] = useState<string>('todos');
   const [clienteDetalleId, setClienteDetalleId] = useState<string | null>(null);
+  // Cobrar (2026-12-12): "Pagó todo" o "Abono" de una trabajadora o de un cliente de confianza
+  const [cobrando, setCobrando] = useState<
+    { tipo: 'trab'; credito: CreditoTrabajador } | { tipo: 'cli'; clienteId: string; nombre: string; debe: number } | null
+  >(null);
   const [editandoCreditoId, setEditandoCreditoId] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState('');
   const [editMonto, setEditMonto] = useState('');
@@ -183,6 +190,32 @@ export default function FiadosEmpleados({
       toast.error('Error al guardar');
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const cobrar = async (monto: number, metodo: MetodoPago) => {
+    if (!cobrando) return;
+    try {
+      if (cobrando.tipo === 'trab') {
+        if (!onUpdateCredito) return;
+        const cambios = pagoTrabajador(cobrando.credito, monto, metodo);
+        if (!cambios) { toast.error('Ese monto no se puede cobrar'); return; }
+        await onUpdateCredito(cobrando.credito.id, cambios);
+        toast.success(cambios.saldo === 0
+          ? `${cobrando.credito.trabajadorNombre} quedó a paz y salvo`
+          : `Abono registrado. ${cobrando.credito.trabajadorNombre} debe ${formatCurrency(cambios.saldo || 0)}`);
+      } else {
+        if (!onUpdateCreditoCliente) return;
+        const lista = pagoCliente(creditosClientes, cobrando.clienteId, monto, metodo);
+        if (lista.length === 0) { toast.error('Ese monto no se puede cobrar'); return; }
+        for (const { id, cambios } of lista) await onUpdateCreditoCliente(id, cambios);
+        const queda = Math.max(0, cobrando.debe - monto);
+        toast.success(queda === 0 ? `${cobrando.nombre} quedó a paz y salvo` : `Abono registrado. ${cobrando.nombre} debe ${formatCurrency(queda)}`);
+      }
+    } catch (e) {
+      console.error('[Consumo] Error registrando pago:', e);
+      toast.error('No se pudo registrar el pago');
+      throw e;
     }
   };
 
@@ -329,12 +362,13 @@ export default function FiadosEmpleados({
                   {clientesConsumo.map(cl => {
                     const h = historialCliente(creditosClientes, cl.id);
                     const ultimas = h.lineas.slice(0, 3);
+                    const pagosRecientes = ultimosPagosCliente(creditosClientes, cl.id);
                     return (
+                      <div key={cl.id} className="p-4 space-y-2">
                       <button
                         type="button"
-                        key={cl.id}
                         onClick={() => setClienteDetalleId(cl.id)}
-                        className="w-full text-left p-4 space-y-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                        className="w-full text-left space-y-1 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors rounded-lg"
                       >
                         <div className="flex justify-between items-start gap-2">
                           <h4 className="font-bold text-slate-900 dark:text-white">{cl.nombre}</h4>
@@ -359,6 +393,22 @@ export default function FiadosEmpleados({
                           </p>
                         )}
                       </button>
+                      {pagosRecientes.map(p => (
+                        <p key={p.id} className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex justify-between gap-2">
+                          <span>✓ {new Date(p.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · {p.nota || 'Pago'}</span>
+                          <span className="tabular-nums shrink-0">{formatCurrency(p.monto)}</span>
+                        </p>
+                      ))}
+                      {h.deudaTotal > 0 && (
+                        <Button
+                          type="button"
+                          onClick={() => setCobrando({ tipo: 'cli', clienteId: cl.id, nombre: cl.nombre, debe: h.deudaTotal })}
+                          className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black"
+                        >
+                          Cobrar a {cl.nombre} (pagó todo o abono)
+                        </Button>
+                      )}
+                      </div>
                     );
                   })}
                 </div>
@@ -453,6 +503,9 @@ export default function FiadosEmpleados({
                             <p className="text-lg font-black text-slate-900 dark:text-white">
                               {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(c.monto)}
                             </p>
+                            {c.estado === 'activo' && c.saldo > 0 && c.saldo < c.monto && (
+                              <p className="text-xs font-bold text-rose-700 dark:text-rose-400">Debe {formatCurrency(c.saldo)}</p>
+                            )}
                             <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
                               c.estado === 'pagado' || c.estado === 'descontado'
                                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
@@ -470,6 +523,15 @@ export default function FiadosEmpleados({
                               <Camera className="w-5 h-5" />
                             </button>
                           ) : null}
+                          {c.estado === 'activo' && c.saldo > 0 && onUpdateCredito && (
+                            <Button
+                              type="button"
+                              onClick={() => setCobrando({ tipo: 'trab', credito: c })}
+                              className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black"
+                            >
+                              Cobrar
+                            </Button>
+                          )}
                         </div>
                       </>
                     )}
@@ -492,6 +554,16 @@ export default function FiadosEmpleados({
           />
         ) : null;
       })()}
+
+      <CobrarModal
+        abierto={!!cobrando}
+        nombre={cobrando ? (cobrando.tipo === 'trab' ? cobrando.credito.trabajadorNombre : cobrando.nombre) : ''}
+        detalle={cobrando?.tipo === 'trab' ? cobrando.credito.descripcion : 'cuenta de consumo'}
+        debe={cobrando ? (cobrando.tipo === 'trab' ? cobrando.credito.saldo : cobrando.debe) : 0}
+        formatCurrency={formatCurrency}
+        onCerrar={() => setCobrando(null)}
+        onCobrar={cobrar}
+      />
 
       {fotoAbierta && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setFotoAbierta(null)}>
