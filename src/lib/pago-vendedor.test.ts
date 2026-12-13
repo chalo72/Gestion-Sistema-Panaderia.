@@ -48,3 +48,17 @@ describe('pago del vendedor (2026-12-12)', () => {
     expect(p.porPagar).toBe(1000);
   });
 });
+
+describe('comisión dentro de la quincena de Nómina (2026-12-12)', () => {
+  it('suma lo ganado, descuenta los anticipos y deja cerrar lo no pagado', async () => {
+    const { comisionEnRango } = await import('./rutas-reparto');
+    const lista = [
+      ruta('a', '2026-12-03', { comisionPagadaEn: '2026-12-04', comisionPagadaMonto: 2000 }),
+      ruta('b', '2026-12-10'),
+      ruta('c', '2026-12-20'), // otra quincena
+      ruta('d', '2026-12-11', { estado: 'en_ruta' }),
+    ];
+    const c = comisionEnRango(lista, 'Ana', '2026-12-01', '2026-12-15');
+    expect(c).toEqual({ rutas: 2, ganado: 4000, anticipos: 2000, porPagar: 2000, idsPorCerrar: ['b'] });
+  });
+});

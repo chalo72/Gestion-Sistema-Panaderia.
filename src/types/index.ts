@@ -1358,6 +1358,8 @@ export interface NominaItem {
   valorDobleTurno?: number;        // lo que se pagó por cada doble turno
   /** Días con otro cargo (ej. hizo de panadero): el valor del día reemplaza el normal; `extra` = diferencia sumada */
   diasReemplazo?: { fecha: string; valorDia: number; motivo: string; extra: number }[];
+  /** Comisión de rutas del vendedor en la quincena (2026-12-12): ganado se suma, anticipos se descuentan */
+  comisionRutas?: { rutas: number; ganado: number; anticipos: number; idsPorCerrar: string[] };
   gastoId?: string;                // gasto creado al pagar a esta trabajadora
   fechaPago?: string;              // día en que se le guardó el pago individual
   origenesPago?: NominaOrigenPago[]; // de qué caja o bóveda salió la plata, cuando se pagó a esta persona sola

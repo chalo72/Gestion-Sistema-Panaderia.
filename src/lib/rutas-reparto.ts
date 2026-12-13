@@ -1000,6 +1000,36 @@ export function pagoVendedor(despachos: Despacho[], vendedor: string, periodo: P
     return { vendedor, rutas, porPagar, yaPagado, idsPorPagar: rutas.filter(r => !r.pagadoEn).map(r => r.id) };
 }
 
+/**
+ * Comisión de rutas dentro de una quincena de Nómina (2026-12-12, Gonzalo): el vendedor gana su %
+ * de cada ruta liquidada en el rango; lo que ya se le pagó desde Vendedores cuenta como anticipo.
+ * En Nómina: ganado (se suma) − anticipos (se descuentan) = lo que falta pagarle.
+ */
+export interface ComisionQuincena {
+    rutas: number;
+    ganado: number;
+    anticipos: number;
+    porPagar: number;
+    /** Rutas aún no pagadas: al guardar la nómina quedan cerradas como pagadas. */
+    idsPorCerrar: string[];
+}
+export function comisionEnRango(despachos: Despacho[], vendedor: string, desde: string, hasta: string): ComisionQuincena {
+    const clave = vendedor.trim().toLowerCase();
+    const rutas = despachos.filter(d => d.estado === 'liquidado' && (d.vendedor || '').trim().toLowerCase() === clave && d.fecha >= desde && d.fecha <= hasta);
+    let ganado = 0;
+    let anticipos = 0;
+    const idsPorCerrar: string[] = [];
+    for (const d of rutas) {
+        const c = utilidadRuta(resumenDespacho(d), d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT).comisionVendedor;
+        ganado += c;
+        if (d.comisionPagadaEn) anticipos += Number(d.comisionPagadaMonto ?? c) || 0;
+        else idsPorCerrar.push(d.id);
+    }
+    ganado = redondear(ganado);
+    anticipos = redondear(anticipos);
+    return { rutas: rutas.length, ganado, anticipos, porPagar: redondear(Math.max(0, ganado - anticipos)), idsPorCerrar };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Mapa: enlace de Google Maps con las paradas en orden
 // ─────────────────────────────────────────────────────────────────────────────
