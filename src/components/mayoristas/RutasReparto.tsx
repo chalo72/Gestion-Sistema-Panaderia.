@@ -23,7 +23,7 @@ import {
     sincronizarLineasConCarga, nuevoParada, netoParada, creditoParada, fechaLocal, horaLocal,
     cargarDesdeNube, guardarDespachos, guardarRutas, NOMBRES_DIA, catalogoDespacho, cargarRutasLocal, cargarDespachosLocal, mezclarPorId,
     TOPE_DEVOLUCION_PCT, infraccionesTopeDevolucion, mensajeTopeDevolucion, unidadesParada,
-    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, utilidadRuta, contextoRutaIA, COMISION_VENDEDOR_PCT, type ParadaRuta,
+    agruparPorPueblo, aplanarPueblos, SIN_PUEBLO, utilidadRuta, contextoRutaIA, COMISION_VENDEDOR_PCT, pagoVendedor, rangoPeriodo, type PeriodoPago, type ParadaRuta,
     type CatalogoLinea, type ConfigMargenes, type Despacho, type LineaCarga, type MetodoCobro,
     type MotivoRecogida, type RutaReparto, type AnalisisTienda,
 } from '@/lib/rutas-reparto';
@@ -317,7 +317,21 @@ export default function RutasReparto({
                 />
             )}
             {seccion === 'casa' && <SeccionCasaEnCasa despachos={despachos} formatCurrency={formatCurrency} />}
-            {seccion === 'vendedores' && <SeccionVendedores vendedores={vendedores} formatCurrency={formatCurrency} />}
+            {seccion === 'vendedores' && (
+                <SeccionVendedores
+                    vendedores={vendedores}
+                    formatCurrency={formatCurrency}
+                    despachos={despachos}
+                    onPagar={(ids, monto) => {
+                        // Marca las rutas como pagadas al vendedor (2026-12-12)
+                        const hoy = fechaLocal();
+                        for (const d of despachosRef.current.filter(x => ids.includes(x.id))) {
+                            guardarDespacho({ ...d, comisionPagadaEn: hoy, comisionPagadaMonto: utilidadRuta(resumenDespacho(d), d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT).comisionVendedor });
+                        }
+                        toast.success(`Pago de ${formatCurrency(monto)} registrado.`);
+                    }}
+                />
+            )}
 
 
             {nuevoDespacho && (
@@ -1722,7 +1736,84 @@ function SeccionTiendas({ analisis, clientes, despachos, formatCurrency, config,
 // ═════════════════════════════════════════════════════════════════════════════
 // VENDEDORES
 // ═════════════════════════════════════════════════════════════════════════════
-function SeccionVendedores({ vendedores, formatCurrency }: { vendedores: ReturnType<typeof analizarVendedores>; formatCurrency: (v: number) => string }) {
+/** Pago del vendedor: su % de cada ruta liquidada, por día, semana, quincena o todo lo pendiente (2026-12-12). */
+function PagoDelVendedor({ vendedor, despachos, formatCurrency, onPagar }: {
+    vendedor: string; despachos: Despacho[]; formatCurrency: (v: number) => string;
+    onPagar: (ids: string[], monto: number) => void;
+}) {
+    const { isAdmin } = useCan();
+    const [periodo, setPeriodo] = useState<PeriodoPago>('pendiente');
+    const [confirmando, setConfirmando] = useState(false);
+    const hoy = fechaLocal();
+    const p = useMemo(() => pagoVendedor(despachos, vendedor, periodo, hoy), [despachos, vendedor, periodo, hoy]);
+    const rango = rangoPeriodo(periodo, hoy);
+    const PERIODOS: { id: PeriodoPago; t: string }[] = [
+        { id: 'pendiente', t: 'Todo lo pendiente' },
+        { id: 'dia', t: 'Hoy' },
+        { id: 'semana', t: 'Esta semana' },
+        { id: 'quincena', t: 'Esta quincena' },
+    ];
+    return (
+        <div className="rounded-xl border-2 border-emerald-200 dark:border-emerald-800 p-2.5 space-y-2">
+            <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><Banknote className="w-4 h-4 text-emerald-700" /> Pago de {vendedor}</p>
+            <div className="flex gap-1 flex-wrap" role="group" aria-label="Período de pago">
+                {PERIODOS.map(x => (
+                    <button key={x.id} type="button" onClick={() => { setPeriodo(x.id); setConfirmando(false); }} aria-pressed={periodo === x.id}
+                        className={cn('h-8 px-2.5 rounded-lg text-xs font-black border', periodo === x.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-600')}
+                    >{x.t}</button>
+                ))}
+            </div>
+            {periodo !== 'pendiente' && <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Del {rango.desde} al {rango.hasta}</p>}
+            {p.rutas.length === 0 ? (
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                    {periodo === 'pendiente' ? 'No se le debe nada: todas sus rutas liquidadas ya están pagadas.' : 'No tiene rutas liquidadas en este período.'}
+                </p>
+            ) : (
+                <div className="space-y-1">
+                    {p.rutas.map(r => (
+                        <div key={r.id} className="flex items-center justify-between gap-2 text-sm tabular-nums rounded-lg bg-slate-50 dark:bg-slate-800/50 px-2 py-1.5">
+                            <span className="min-w-0">
+                                <span className="font-bold">{r.fecha} · {r.ruta}</span>
+                                <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">Vendió {formatCurrency(r.venta)} · {r.pct}%</span>
+                            </span>
+                            <span className="text-right shrink-0">
+                                <span className="font-black">{formatCurrency(r.comision)}</span>
+                                <span className={cn('block text-[10px] font-black', r.pagadoEn ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300')}>
+                                    {r.pagadoEn ? `Pagado ${r.pagadoEn}` : 'Pendiente'}
+                                </span>
+                            </span>
+                        </div>
+                    ))}
+                    <div className="flex justify-between text-sm pt-1">
+                        <span className="font-bold">Ya pagado</span><span className="font-black tabular-nums">{formatCurrency(p.yaPagado)}</span>
+                    </div>
+                    <div className="flex justify-between text-base text-emerald-800 dark:text-emerald-200">
+                        <span className="font-black">Le debes</span><span className="font-black tabular-nums">{formatCurrency(p.porPagar)}</span>
+                    </div>
+                </div>
+            )}
+            {p.porPagar > 0 && isAdmin && (confirmando ? (
+                <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-2 space-y-1.5">
+                    <p className="text-sm font-black text-emerald-900 dark:text-emerald-100">¿Le pagaste {formatCurrency(p.porPagar)} a {vendedor}? Las {p.idsPorPagar.length} ruta(s) quedan como pagadas.</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                        <Button type="button" variant="outline" onClick={() => setConfirmando(false)} className="h-10 rounded-lg font-black">Cancelar</Button>
+                        <Button type="button" onClick={() => { onPagar(p.idsPorPagar, p.porPagar); setConfirmando(false); }} className="h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black">Sí, pagado</Button>
+                    </div>
+                </div>
+            ) : (
+                <Button type="button" onClick={() => setConfirmando(true)} className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-2">
+                    <Banknote className="w-4 h-4" /> Pagar {formatCurrency(p.porPagar)}
+                </Button>
+            ))}
+            {p.porPagar > 0 && !isAdmin && <p className="text-xs font-bold text-slate-600 dark:text-slate-400">El pago lo registra el administrador.</p>}
+        </div>
+    );
+}
+
+function SeccionVendedores({ vendedores, formatCurrency, despachos, onPagar }: {
+    vendedores: ReturnType<typeof analizarVendedores>; formatCurrency: (v: number) => string;
+    despachos: Despacho[]; onPagar: (ids: string[], monto: number) => void;
+}) {
     if (vendedores.length === 0) {
         return (
             <Card className="rounded-2xl border-dashed"><CardContent className="p-10 text-center text-slate-400">
@@ -1755,6 +1846,7 @@ function SeccionVendedores({ vendedores, formatCurrency }: { vendedores: ReturnT
                         </div>
                         {v.alertas.map((a, i) => <p key={i} className="text-xs font-black text-rose-600 flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> {a}</p>)}
                         {v.alertas.length === 0 && v.liquidados > 0 && <p className="text-xs font-black text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Cuentas al día: sin faltantes ni descuadres.</p>}
+                        <PagoDelVendedor vendedor={v.vendedor} despachos={despachos} formatCurrency={formatCurrency} onPagar={onPagar} />
                     </CardContent>
                 </Card>
             ))}

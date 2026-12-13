@@ -136,6 +136,9 @@ export interface Despacho {
     efectivoRecibido?: number;
     /** % de la venta total de la ruta que gana el vendedor (2026-12-12, por defecto 20). */
     comisionVendedorPct?: number;
+    /** Día (YYYY-MM-DD) en que se le pagó al vendedor su parte de esta ruta, y cuánto (2026-12-12). */
+    comisionPagadaEn?: string;
+    comisionPagadaMonto?: number;
     stockSalidaAplicado?: boolean;
     stockRegresoAplicado?: boolean;
     creditosRegistrados?: boolean;
@@ -932,6 +935,69 @@ export function analizarVendedores(despachos: Despacho[]): AnalisisVendedor[] {
         if (a.descuadreEfectivo < 0) a.alertas.push(`Entregó ${Math.round(-a.descuadreEfectivo).toLocaleString('es-CO')} menos de lo cobrado.`);
     }
     return Array.from(mapa.values()).sort((x, y) => y.unidadesDejadas - x.unidadesDejadas);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pago del vendedor por período (2026-12-12): su % de cada ruta liquidada, diario/semanal/quincenal
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type PeriodoPago = 'dia' | 'semana' | 'quincena' | 'pendiente';
+
+/** Desde/hasta (YYYY-MM-DD) del período que contiene `hoy`. Semana = lunes a domingo; quincena = 1–15 o 16–fin. */
+export function rangoPeriodo(periodo: PeriodoPago, hoy: string): { desde: string; hasta: string } {
+    const [y, m, d] = hoy.split('-').map(Number);
+    const f = (dt: Date) => fechaLocal(dt);
+    if (periodo === 'dia') return { desde: hoy, hasta: hoy };
+    if (periodo === 'semana') {
+        const base = new Date(y, m - 1, d);
+        const dow = (base.getDay() + 6) % 7; // 0 = lunes
+        const lunes = new Date(y, m - 1, d - dow);
+        const domingo = new Date(y, m - 1, d - dow + 6);
+        return { desde: f(lunes), hasta: f(domingo) };
+    }
+    if (periodo === 'quincena') {
+        if (d <= 15) return { desde: f(new Date(y, m - 1, 1)), hasta: f(new Date(y, m - 1, 15)) };
+        return { desde: f(new Date(y, m - 1, 16)), hasta: f(new Date(y, m, 0)) };
+    }
+    return { desde: '0000-01-01', hasta: '9999-12-31' };
+}
+
+export interface RutaParaPagar {
+    id: string;
+    fecha: string;
+    ruta: string;
+    venta: number;
+    pct: number;
+    comision: number;
+    pagadoEn?: string;
+}
+export interface PagoVendedor {
+    vendedor: string;
+    rutas: RutaParaPagar[];
+    porPagar: number;
+    yaPagado: number;
+    idsPorPagar: string[];
+}
+
+/**
+ * Lo que se le debe a un vendedor en el período: su % de la venta total de cada ruta LIQUIDADA.
+ * Con 'pendiente' trae todo lo que no se le ha pagado, de cualquier fecha.
+ */
+export function pagoVendedor(despachos: Despacho[], vendedor: string, periodo: PeriodoPago, hoy: string): PagoVendedor {
+    const { desde, hasta } = rangoPeriodo(periodo, hoy);
+    const clave = vendedor.trim().toLowerCase();
+    const rutas: RutaParaPagar[] = despachos
+        .filter(d => d.estado === 'liquidado' && (d.vendedor || '').trim().toLowerCase() === clave)
+        .filter(d => periodo === 'pendiente' ? !d.comisionPagadaEn : d.fecha >= desde && d.fecha <= hasta)
+        .map(d => {
+            const pct = d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT;
+            const u = utilidadRuta(resumenDespacho(d), pct);
+            return { id: d.id, fecha: d.fecha, ruta: d.rutaNombre, venta: u.venta, pct, comision: u.comisionVendedor, pagadoEn: d.comisionPagadaEn };
+        })
+        .sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const porPagar = redondear(rutas.filter(r => !r.pagadoEn).reduce((s, r) => s + r.comision, 0));
+    const yaPagado = redondear(rutas.filter(r => r.pagadoEn).reduce((s, r) => s + r.comision, 0));
+    return { vendedor, rutas, porPagar, yaPagado, idsPorPagar: rutas.filter(r => !r.pagadoEn).map(r => r.id) };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
