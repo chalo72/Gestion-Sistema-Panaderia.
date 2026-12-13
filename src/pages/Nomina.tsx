@@ -18,6 +18,8 @@ import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
 import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, montoQueSeSuma, type DiaReemplazo } from '@/lib/dias-reemplazo';
 import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
+import { cargarDespachosLocal, cargarDesdeNube, guardarDespachos, comisionEnRango, mezclarPorId, type Despacho } from '@/lib/rutas-reparto';
+import { dbNube } from '@/lib/nube-kv';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
 import type {
   Trabajador, RegistroAsistencia, CreditoTrabajador, PagoCredito,
@@ -527,6 +529,13 @@ export default function Nomina({
   const [diasDoble, setDiasDoble] = useState<Record<string, string[]>>({});
   // Días con otro cargo (ej. el ayudante hizo de panadero), 2026-12-01: guardados aquí y en la nube.
   const [reemplazos, setReemplazos] = useState<DiaReemplazo[]>(() => leerReemplazos());
+  // Despachos de rutas: para sumar la comisión del vendedor en su quincena (2026-12-12)
+  const [despachosRuta, setDespachosRuta] = useState<Despacho[]>(() => cargarDespachosLocal());
+  useEffect(() => {
+    let vivo = true;
+    cargarDesdeNube(dbNube).then(r => { if (vivo) setDespachosRuta(prev => mezclarPorId(prev, r.despachos)); }).catch(() => { /* sin nube */ });
+    return () => { vivo = false; };
+  }, []);
   useEffect(() => {
     let vivo = true;
     const traerDeNube = () => {
@@ -751,7 +760,10 @@ export default function Nomina({
       const montoDoble = Math.round(dobles.length * vDoble);
       // Día con otro cargo: su día normal se paga igual y APARTE se suma el monto anotado completo
       const montoReemplazos = totalReemplazos(reemplazosT);
-      const valorBruto = Math.max(0, valorBrutoCalculado - montoDiasMenos + montoDiasExtra + montoDoble + montoReemplazos + (ajustes[t.id] ?? 0));
+      // Comisión de rutas (2026-12-12): su % de las rutas liquidadas en la quincena; lo ya pagado desde
+      // Vendedores entra como anticipo (se descuenta abajo).
+      const comision = comisionEnRango(despachosRuta, t.nombre, rango.inicio, rango.fin);
+      const valorBruto = Math.max(0, valorBrutoCalculado - montoDiasMenos + montoDiasExtra + montoDoble + montoReemplazos + comision.ganado + (ajustes[t.id] ?? 0));
       const credActivos = creditosTrabajadores.filter(
         c => c.trabajadorId === t.id && c.estado === 'activo' && c.saldo > 0 && entraEnEstaNomina(c)
       );
@@ -768,9 +780,12 @@ export default function Nomina({
         .filter(d => d.monto > 0);
       const extra = cobroExtra[t.id];
       const montoExtra = Math.max(0, Number(extra?.monto) || 0);
-      const descuentosConExtra = montoExtra > 0
+      const descuentosConExtraBase = montoExtra > 0
         ? [...descuentos, { concepto: (extra?.texto || '').trim() || 'Cobro adicional', monto: montoExtra }]
         : descuentos;
+      const descuentosConExtra = comision.anticipos > 0
+        ? [...descuentosConExtraBase, { concepto: 'Comisión de rutas ya pagada (anticipos)', monto: comision.anticipos }]
+        : descuentosConExtraBase;
       const pendientes = credActivos
         .map(c => ({
           creditoId: c.id,
@@ -786,6 +801,7 @@ export default function Nomina({
         diasVinoManual: an.dias.filter(d => d.marcado).map(d => d.fecha),
         ...(dobles.length > 0 ? { diasDobleTurno: dobles, valorDobleTurno: vDoble } : {}),
         ...(reemplazosT.length > 0 ? { diasReemplazo: reemplazosT.map(r => ({ fecha: r.fecha, valorDia: r.valorDia, motivo: r.motivo, extra: montoQueSeSuma(r.valorDia) })) } : {}),
+        ...(comision.rutas > 0 ? { comisionRutas: { rutas: comision.rutas, ganado: comision.ganado, anticipos: comision.anticipos, idsPorCerrar: comision.idsPorCerrar } } : {}),
         trabajadorId: t.id, trabajadorNombre: t.nombre, salarioBase: t.salarioBase,
         diasTrabajados, totalDiasPeriodo: diasPeriodo.length, valorBruto,
         descuentos: descuentosConExtra, totalDescuentos, valorNeto: Math.max(0, valorBruto - totalDescuentos),
@@ -793,7 +809,7 @@ export default function Nomina({
         _diasFaltados: diasFaltados,
       };
     });
-  }, [trabajadoresActivos, asistenciaMap, creditosTrabajadores, diasPeriodo, rango.inicio, rango.fin, reemplazos, ajustes, cobroExtra, diasMenos, diasExtra, diasDoble, doblesDe, valorDoble, valorDiaEdit, diasVino, horasHabituales, hoyLocal, parciales, modoCalculo, notasPeriodo, entraEnEstaNomina]);
+  }, [trabajadoresActivos, asistenciaMap, creditosTrabajadores, diasPeriodo, rango.inicio, rango.fin, reemplazos, despachosRuta, ajustes, cobroExtra, diasMenos, diasExtra, diasDoble, doblesDe, valorDoble, valorDiaEdit, diasVino, horasHabituales, hoyLocal, parciales, modoCalculo, notasPeriodo, entraEnEstaNomina]);
 
   // Cada trabajadora se paga por separado: las ya pagadas quedan "congeladas" tal como se guardaron;
   // las demás siguen calculándose en vivo.
@@ -824,8 +840,15 @@ export default function Nomina({
     const nDoble = i.diasDobleTurno?.length ?? 0;
     const mDoble = Math.round(nDoble * (i.valorDobleTurno ?? vDia));
     const mReemplazo = (i.diasReemplazo ?? []).reduce((s, r) => s + (r.extra || 0), 0);
-    const otro = i.valorBruto - (base - mMenos + mExtra + mDoble + mReemplazo);
+    const mComision = i.comisionRutas?.ganado ?? 0;
+    const otro = i.valorBruto - (base - mMenos + mExtra + mDoble + mReemplazo + mComision);
     return (<>
+      {mComision > 0 && (
+        <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+          <span>+ Comisión de {i.comisionRutas!.rutas} {i.comisionRutas!.rutas === 1 ? 'ruta' : 'rutas'} de la quincena</span>
+          <span className="font-semibold">+{formatCurrency(mComision)}</span>
+        </div>
+      )}
       {(i.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => (
         <div key={r.fecha} className="flex justify-between text-emerald-700 dark:text-emerald-400">
           <span>+ {NOMBRE_DIA_CORTO[diaSemana(r.fecha)]} {Number(r.fecha.slice(8, 10))}: {r.motivo} (aparte de su día normal)</span>
@@ -1139,6 +1162,18 @@ export default function Nomina({
       };
       if (nominaExistente) await onUpdateNomina({ ...nominaExistente, ...nominaData });
       else await onAddNomina(nominaData);
+
+      // Cierre de la comisión de rutas (2026-12-12): las rutas de la quincena quedan pagadas al vendedor
+      const idsRutas = new Set(guardados.flatMap(g => g.comisionRutas?.idsPorCerrar ?? []));
+      if (idsRutas.size > 0) {
+        const lista = cargarDespachosLocal();
+        const cerrados = mezclarPorId(lista, despachosRuta).map(d => idsRutas.has(d.id) && !d.comisionPagadaEn
+          // sin monto guardado: se toma el % de la ruta (el mismo que se sumó en la quincena)
+          ? { ...d, comisionPagadaEn: fechaHoy, actualizadoEn: Date.now() }
+          : d);
+        guardarDespachos(dbNube, cerrados);
+        setDespachosRuta(cerrados);
+      }
 
       // Limpia las elecciones de cobro de los créditos ya procesados (no arrastrarlas a la próxima quincena)
       const idsCreditos = new Set(guardados.flatMap(g => g.descuentos.map(d => d.creditoId)).filter(Boolean) as string[]);
@@ -2400,6 +2435,27 @@ export default function Nomina({
                       Sigue debiendo (pasa a la próxima quincena): {formatCurrency(selPendiente)}
                     </p>
                   )}
+                  {/* Total del mes (2026-12-12): lo pagado en cada quincena del mes */}
+                  {(() => {
+                    const delMes = (q: 'primera' | 'segunda') => {
+                      if (q === periodo && !sel._pagado) return null;
+                      const n = nominas.find(x => x.periodo === q && x.mes === mes && x.año === año);
+                      const it = Array.isArray(n?.items) ? n!.items.find(i => i.trabajadorId === sel.trabajadorId) : undefined;
+                      return it ? it.valorNeto + (it.comisionRutas?.anticipos ?? 0) : 0;
+                    };
+                    const q1 = delMes('primera');
+                    const q2 = delMes('segunda');
+                    const pagado = (q1 ?? 0) + (q2 ?? 0);
+                    const porPagarAhora = !sel._pagado ? sel.valorNeto : 0;
+                    return (
+                      <p className="mt-2 text-center text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {MES_LABEL[mes]}: 1ra quincena {q1 === null ? 'por pagar' : formatCurrency(q1)} · 2da {q2 === null ? 'por pagar' : formatCurrency(q2)}
+                        <span className="block font-black text-slate-900 dark:text-white">
+                          Pagado en el mes: {formatCurrency(pagado)}{porPagarAhora > 0 ? ` · con esta quincena quedaría en ${formatCurrency(pagado + porPagarAhora + (sel.comisionRutas?.anticipos ?? 0))}` : ''}
+                        </span>
+                      </p>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800/40 rounded-2xl px-5 py-3 text-center">
