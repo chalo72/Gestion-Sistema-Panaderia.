@@ -226,6 +226,9 @@ export interface ResumenDespacho {
     totalEsperadoRegreso: number;
     totalReportado: number;
     faltanteUnidades: number;
+    /** Pan que no volvió y NO hay nada anotado en tiendas ni casa en casa: casi seguro es venta sin anotar, no faltante (2026-12-18). */
+    sinAnotarUnidades: number;
+    sinAnotarValor: number; // al precio de tienda, estimado
     sobranteUnidades: number;
     faltanteValor: number; // a precio de venta
     valorCargado: number;
@@ -492,9 +495,17 @@ export function resumenDespacho(d: Despacho): ResumenDespacho {
     let faltanteUnidades = 0;
     let sobranteUnidades = 0;
     let faltanteValor = 0;
+    let sinAnotarUnidades = 0;
+    let sinAnotarValor = 0;
+    // Si no hay NADA anotado en tiendas ni casa en casa, lo que no volvió se vendió sin anotar: no se acusa de faltante.
+    const hayRegistro = (d.ventasCasa || []).length > 0
+        || d.paradas.some(p => p.lineas.some(l => n(l.dejado) > 0 || n(l.recogido) > 0));
     if (regresoContado) {
         for (const f of filas) {
-            if (f.diferencia > 0) {
+            if (f.diferencia > 0 && !hayRegistro) {
+                sinAnotarUnidades += f.diferencia;
+                sinAnotarValor += f.diferencia * f.precioUnit;
+            } else if (f.diferencia > 0) {
                 faltanteUnidades += f.diferencia;
                 faltanteValor += f.diferencia * f.precioUnit;
             } else if (f.diferencia < 0) {
@@ -542,6 +553,8 @@ export function resumenDespacho(d: Despacho): ResumenDespacho {
         totalEsperadoRegreso,
         totalReportado,
         faltanteUnidades,
+        sinAnotarUnidades,
+        sinAnotarValor: redondear(sinAnotarValor),
         sobranteUnidades,
         faltanteValor: redondear(faltanteValor),
         valorCargado: redondear(d.carga.reduce((s, c) => s + n(c.cantidad) * n(c.precioUnit), 0)),
