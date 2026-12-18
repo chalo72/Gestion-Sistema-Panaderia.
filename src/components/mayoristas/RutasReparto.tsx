@@ -761,6 +761,7 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
     const [rutaId, setRutaId] = useState('');
     const [vendedor, setVendedor] = useState('');
     const [fecha, setFecha] = useState(fechaLocal());
+    const [gasolina, setGasolina] = useState(0);
     const [carga, setCarga] = useState<LineaCarga[]>([]);
     const [busca, setBusca] = useState('');
     const [verTodo, setVerTodo] = useState(false);
@@ -830,6 +831,7 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
         rutaNombre: ruta?.nombre || 'Sin ruta',
         estado: 'cargado',
         horaSalida: ruta?.horaSalida,
+        gasolina: gasolina > 0 ? gasolina : undefined,
         carga: cargaValida,
         // Las tiendas salen en el orden de la ruta, cada una con su pueblo
         paradas: aplanarPueblos(pueblos).map(p => ({ ...nuevoParada({ id: p.clienteId, nombre: p.clienteNombre }), pueblo: p.pueblo, hora: undefined })),
@@ -904,6 +906,12 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
                                 <label className={ndLabelCls} htmlFor="nd-fecha">Fecha</label>
                                 <input id="nd-fecha" type="date" className={ndFieldCls} value={fecha} onChange={e => setFecha(e.target.value)} />
                             </div>
+                        </div>
+                        {/* Gasolina que se le da al vendedor al salir (2026-12-12): se resta de la utilidad de la ruta */}
+                        <div>
+                            <label className={ndLabelCls} htmlFor="nd-gasolina">Gasolina que se le da (opcional)</label>
+                            <input id="nd-gasolina" type="number" min={0} inputMode="numeric" className={ndFieldCls} placeholder="Ej: 10000"
+                                value={gasolina || ''} onChange={e => setGasolina(num(e.target.value))} />
                         </div>
                         <Button
                             disabled={!vendedor.trim()}
