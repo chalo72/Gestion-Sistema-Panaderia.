@@ -1476,6 +1476,12 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             <input type="number" min={0} disabled={bloqueado} placeholder="Entregó" className={cn(inputCls, 'w-28 ml-auto')} value={d.efectivoRecibido ?? ''}
                                 onChange={e => cambiar({ ...d, efectivoRecibido: e.target.value === '' ? undefined : num(e.target.value) })} />
                         </div>
+                        {d.regreso.length > 0 && r.sinAnotarUnidades > 0 && (
+                            <p className="text-sm font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl px-3 py-2">
+                                Se vendieron {r.sinAnotarUnidades} panes sin anotar (≈ {formatCurrency(r.sinAnotarValor)} al precio de tienda).
+                                <span className="block text-xs font-bold">No es un faltante: el pan que no volvió se vendió. Anota en cada tienda (o en casa en casa) cuántos dejaste para que la venta, el 20 % y tu utilidad salgan exactos.</span>
+                            </p>
+                        )}
                         {d.regreso.length > 0 && (r.faltanteUnidades > 0 || r.sobranteUnidades > 0) && (
                             <p className={cn('text-xs font-black flex items-center gap-1', r.faltanteUnidades > 0 ? 'text-rose-600' : 'text-amber-600')}>
                                 <AlertTriangle className="w-3.5 h-3.5" />
