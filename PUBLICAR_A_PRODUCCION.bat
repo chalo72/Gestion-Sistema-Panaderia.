@@ -1,24 +1,24 @@
 @echo off
 chcp 65001 >nul
 echo ============================================
-echo   PUBLICANDO DULCE PLACER A PRODUCCION
-echo   (version RAIZ - con todo lo de esta semana
-echo    + los arreglos de hoy)
+echo   YA NO SE PUBLICA CON ESTE ARCHIVO
 echo ============================================
 echo.
-echo Esto va a subir la version actual de esta carpeta
-echo (raiz del proyecto) a:
-echo   https://app-eight-sigma-13.vercel.app/
+echo Ahora Dulce Placer se publica SOLO mezclando
+echo a la rama "main" en GitHub. Vercel publica solo.
 echo.
-echo No cierres esta ventana hasta que termine.
+echo   1. Trabajamos en una rama (copia de pruebas).
+echo   2. Se revisa: tipos, build y pruebas.
+echo   3. Boton "Merge pull request" en GitHub.
+echo   4. Vercel publica solo en un par de minutos:
+echo      https://app-eight-sigma-13.vercel.app/
 echo.
-cd /d "%~dp0"
-call npx vercel --prod
+echo Por que: publicar a mano subia lo que hubiera en
+echo la carpeta (aunque estuviera a medio probar) y
+echo pisaba produccion con codigo viejo o sin revisar.
 echo.
-echo ============================================
-echo   LISTO. Revisa arriba si dio algun error.
-echo   Si todo salio bien, entra a la pagina y
-echo   dale clic al boton "Limpiar cache y recargar"
-echo   (o Ctrl+Shift+R).
+echo Si de verdad necesitas el modo antiguo, el comando
+echo era "npx vercel --prod" desde la RAIZ del proyecto
+echo (nunca desde app/) y solo estando en main.
 echo ============================================
 pause
