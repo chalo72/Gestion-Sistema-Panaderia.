@@ -16,6 +16,8 @@
  * Todo lo de este archivo es lógica pura (sin React) salvo el almacenamiento al final.
  */
 
+import { despachoDesdeRecibimiento, type Recibimiento } from '@/lib/recibimiento-ruta';
+
 export type ZonaRuta = 'ciudad' | 'municipio' | 'corregimiento';
 export type MotivoRecogida = 'sobrante' | 'cambio' | 'danado';
 export type MetodoCobro = 'efectivo' | 'nequi' | 'transferencia';
@@ -147,6 +149,8 @@ export interface Despacho {
     notas?: string;
     /** Ventas casa en casa hechas en el camino (2026-11-19). */
     ventasCasa?: VentaCasa[];
+    /** Recibimiento rápido al regreso: una tabla por pan (2026-12-12). */
+    recibimiento?: Recibimiento;
     actualizadoEn: number;
 }
 
@@ -450,7 +454,9 @@ export function mensajeTopeDevolucion(infracciones: InfraccionTopeDevolucion[], 
     return `No se puede liquidar: la devolución no puede pasar del ${topePct}% de lo dejado por tienda. ${detalle}${mas}. Baja lo recogido o deja más pan.`;
 }
 
-export function resumenDespacho(d: Despacho): ResumenDespacho {
+export function resumenDespacho(original: Despacho): ResumenDespacho {
+    // Con recibimiento rápido, se resume como si se hubiera anotado en la ruta
+    const d = despachoDesdeRecibimiento(original);
     const mapa = new Map<string, FilaCuadre>();
     const fila = (id: string, nombre: string, precio: number, costo: number): FilaCuadre => {
         let f = mapa.get(id);
@@ -566,8 +572,8 @@ export function resumenDespacho(d: Despacho): ResumenDespacho {
         cobradoOtros: redondear(cobradoOtros + ventaCasaOtros),
         porCobrarCredito: redondear(porCobrarCredito),
         efectivoDiferencia: d.efectivoRecibido === undefined ? null : redondear(n(d.efectivoRecibido) - (cobradoEfectivo + ventaCasaEfectivo)),
-        tiendasVisitadas: d.paradas.filter(p => p.visitada).length,
-        tiendasTotal: d.paradas.length,
+        tiendasVisitadas: d.recibimiento ? (d.recibimiento.tiendasVisitadas || 0) : d.paradas.filter(p => p.visitada).length,
+        tiendasTotal: d.recibimiento ? (d.recibimiento.tiendasVisitadas || 0) : d.paradas.length,
         sinEntregar: totalCargado - totalDejado - filas.reduce((s, f) => s + f.vendidoCasa, 0),
         totalVendidoCasa: filas.reduce((s, f) => s + f.vendidoCasa, 0),
         ventaCasa: redondear(ventaCasa),

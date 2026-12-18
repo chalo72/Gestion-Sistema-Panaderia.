@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { CrearPanRapido, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
 import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } from '@/lib/despachos-nube';
+import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
+import { despachoDesdeRecibimiento, textoRecibimiento } from '@/lib/recibimiento-ruta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -1108,6 +1110,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [abierta, setAbierta] = useState<string | null>(null);
     const [ocupado, setOcupado] = useState(false);
     const [agregar, setAgregar] = useState('');
+    const [recibiendo, setRecibiendo] = useState(false);
     const r = useMemo(() => resumenDespacho(d), [d]);
     const comisionPct = d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT;
     const u = useMemo(() => utilidadRuta(r, comisionPct, { gasolina: d.gasolina }), [r, comisionPct, d.gasolina]);
@@ -1441,7 +1444,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                 )}
 
                 {/* Regreso */}
-                {d.estado !== 'cargado' && (
+                {d.estado !== 'cargado' && !d.recibimiento && (
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1"><ClipboardCheck className="w-3.5 h-3.5" /> Conteo al regresar</p>
                         <div className="grid grid-cols-12 gap-1 text-[9px] font-black uppercase tracking-wider text-slate-400 px-1">
@@ -1612,6 +1615,16 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     )}
                     {d.estado === 'en_ruta' && (
                         <Button
+                            disabled={ocupado}
+                            onClick={() => setRecibiendo(true)}
+                            className="w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest gap-2"
+                        >
+                            <ClipboardCheck className="w-4 h-4" /> Recibir ruta: cuánto vendió, fió, regaló y devolvió
+                        </Button>
+                    )}
+                    {d.estado === 'en_ruta' && (
+                        <Button
+                            variant="outline"
                             disabled={ocupado || !!msgTopeDev}
                             title={msgTopeDev || undefined}
                             onClick={() => {
@@ -1621,14 +1634,37 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                                 setConfirmarSinConteo(false);
                                 ejecutar(onLiquidar);
                             }}
-                            className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-xs tracking-widest gap-2 disabled:opacity-50"
+                            className="flex-1 h-11 rounded-xl font-black uppercase text-xs tracking-widest gap-2 disabled:opacity-50"
                         >
-                            <CheckCircle2 className="w-4 h-4" /> {confirmarSinConteo ? 'Sí, liquidar sin contar' : 'Liquidar (sobrante al inventario, saldos a Créditos)'}
+                            <CheckCircle2 className="w-4 h-4" /> {confirmarSinConteo ? 'Sí, liquidar sin contar' : 'Liquidar con lo anotado tienda por tienda'}
                         </Button>
                     )}
                     <Button variant="outline" onClick={cerrar} className="h-11 rounded-xl font-black uppercase text-xs">Cerrar</Button>
                 </div>
+                {d.recibimiento && d.estado === 'liquidado' && (
+                    <pre className="whitespace-pre-wrap rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-3 text-xs font-bold text-slate-800 dark:text-slate-100">
+                        {textoRecibimiento(d, formatCurrency)}
+                    </pre>
+                )}
                 {catalogo.length === 0 && <p className="text-[10px] text-slate-400">Sin catálogo de productos cargado.</p>}
+                {recibiendo && (
+                    <RecibimientoRuta
+                        despacho={d}
+                        clientes={clientes}
+                        formatCurrency={formatCurrency}
+                        onCerrar={() => setRecibiendo(false)}
+                        onConfirmar={async rec => {
+                            // Se liquida con el recibimiento convertido (regreso al inventario, fiado a Créditos),
+                            // pero se guardan las tiendas reales que se hayan anotado en la ruta.
+                            const liq = await onLiquidar(despachoDesdeRecibimiento({ ...d, recibimiento: rec }));
+                            if (liq.estado !== 'liquidado') return;
+                            const final = onGuardar({ ...liq, recibimiento: rec, paradas: d.paradas, ventasCasa: d.ventasCasa });
+                            setD(final);
+                            setSucio(false);
+                            setRecibiendo(false);
+                        }}
+                    />
+                )}
             </DialogContent>
         </Dialog>
     );
