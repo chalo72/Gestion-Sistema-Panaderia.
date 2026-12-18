@@ -42,14 +42,23 @@ describe('cuentas de la ruta (2026-12-12)', () => {
   it('avisa cuando devolvieron mucho', () => {
     expect(utilidadRuta(resumenDespacho(despacho(20, 8, 0))).motivos.join(' ')).toMatch(/Devolvieron/);
   });
-  it('muestra la parte del tendero (precio público − lo que paga la tienda) sin restarla dos veces', () => {
-    // 20 dejados: público 1.250, tienda paga 1.000 → tendero 250 c/u = 5.000
-    const u = utilidadRuta(resumenDespacho(despacho(20, 0, 0)), 20, { p: 1250 });
+  it('el tendero se queda su 20% SOLO de lo vendido en tiendas (casa en casa no)', () => {
+    // tiendas pagan 20.000 → al público 25.000 → tendero 5.000 · casa en casa 6.000 sin tendero
+    const u = utilidadRuta(resumenDespacho(despacho(20, 0, 5)));
+    expect(u.ventaTiendas).toBe(20000);
+    expect(u.ventaTiendasPublico).toBe(25000);
     expect(u.parteTienda).toBe(5000);
-    expect(u.ventaAlPublico).toBe(25000);
-    expect(u.venta).toBe(20000);
-    // utilidad = 20.000 − costo 10.000 − vendedor 4.000 (no se vuelve a restar al tendero)
-    expect(u.utilidad).toBe(6000);
+    expect(u.ventaCasa).toBe(6000);
+    expect(u.ventaAlPublico).toBe(31000);
+    // lo que entra = 26.000; al tendero no se le vuelve a restar
+    expect(u.utilidad).toBe(26000 - 12500 - 5200);
+  });
+  it('la gasolina se resta de tu utilidad', () => {
+    const u = utilidadRuta(resumenDespacho(despacho(20, 0, 5)), 20, { gasolina: 15000 });
+    expect(u.gasolina).toBe(15000);
+    expect(u.utilidad).toBe(26000 - 12500 - 5200 - 15000);
+    expect(u.veredicto).toBe('perdio');
+    expect(u.motivos.join(' ')).toMatch(/gasolina/);
   });
   it('el contexto para la IA lleva los números reales', () => {
     const d = despacho(20, 0, 5);

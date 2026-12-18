@@ -761,6 +761,7 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
     const [rutaId, setRutaId] = useState('');
     const [vendedor, setVendedor] = useState('');
     const [fecha, setFecha] = useState(fechaLocal());
+    const [gasolina, setGasolina] = useState(0);
     const [carga, setCarga] = useState<LineaCarga[]>([]);
     const [busca, setBusca] = useState('');
     const [verTodo, setVerTodo] = useState(false);
@@ -830,6 +831,7 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
         rutaNombre: ruta?.nombre || 'Sin ruta',
         estado: 'cargado',
         horaSalida: ruta?.horaSalida,
+        gasolina: gasolina > 0 ? gasolina : undefined,
         carga: cargaValida,
         // Las tiendas salen en el orden de la ruta, cada una con su pueblo
         paradas: aplanarPueblos(pueblos).map(p => ({ ...nuevoParada({ id: p.clienteId, nombre: p.clienteNombre }), pueblo: p.pueblo, hora: undefined })),
@@ -904,6 +906,12 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
                                 <label className={ndLabelCls} htmlFor="nd-fecha">Fecha</label>
                                 <input id="nd-fecha" type="date" className={ndFieldCls} value={fecha} onChange={e => setFecha(e.target.value)} />
                             </div>
+                        </div>
+                        {/* Gasolina que se le da al vendedor al salir (2026-12-12): se resta de la utilidad de la ruta */}
+                        <div>
+                            <label className={ndLabelCls} htmlFor="nd-gasolina">Gasolina que se le da (opcional)</label>
+                            <input id="nd-gasolina" type="number" min={0} inputMode="numeric" className={ndFieldCls} placeholder="Ej: 10000"
+                                value={gasolina || ''} onChange={e => setGasolina(num(e.target.value))} />
                         </div>
                         <Button
                             disabled={!vendedor.trim()}
@@ -1102,8 +1110,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [agregar, setAgregar] = useState('');
     const r = useMemo(() => resumenDespacho(d), [d]);
     const comisionPct = d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT;
-    const publicoPorProducto = useMemo(() => Object.fromEntries(d.carga.map(c => [c.productoId, Number(c.precioPublico) || 0])), [d.carga]);
-    const u = useMemo(() => utilidadRuta(r, comisionPct, publicoPorProducto), [r, comisionPct, publicoPorProducto]);
+    const u = useMemo(() => utilidadRuta(r, comisionPct, { gasolina: d.gasolina }), [r, comisionPct, d.gasolina]);
     const [consejo, setConsejo] = useState<{ estado: 'nada' | 'cargando' | 'listo' | 'error'; texto?: string }>({ estado: 'nada' });
     const pedirConsejo = async () => {
         setConsejo({ estado: 'cargando' });
@@ -1517,11 +1524,16 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                         </span>
                     </div>
                     <div className="text-sm tabular-nums space-y-0.5">
-                        {u.parteTienda > 0 && (<>
-                            <div className="flex justify-between"><span className="font-bold">Todo lo vendido al precio del público</span><span className="font-black">{formatCurrency(u.ventaAlPublico)}</span></div>
-                            <div className="flex justify-between text-rose-700 dark:text-rose-300"><span className="font-bold">− Lo que se queda el tendero (su parte)</span><span className="font-black">−{formatCurrency(u.parteTienda)}</span></div>
+                        {/* Tiendas: el tendero se queda su % (2026-12-12). Casa en casa: sin tendero. */}
+                        {u.ventaTiendas > 0 && (<>
+                            <div className="flex justify-between"><span className="font-bold">Vendido en tiendas, al precio del público</span><span className="font-black">{formatCurrency(u.ventaTiendasPublico)}</span></div>
+                            <div className="flex justify-between text-rose-700 dark:text-rose-300 pl-3"><span className="font-bold">− El tendero se queda su {u.tenderoPct}%</span><span className="font-black">−{formatCurrency(u.parteTienda)}</span></div>
+                            <div className="flex justify-between pl-3"><span className="font-bold">= Lo que te pagan las tiendas</span><span className="font-black">{formatCurrency(u.ventaTiendas)}</span></div>
                         </>)}
-                        <div className="flex justify-between"><span className="font-bold">{u.parteTienda > 0 ? '= Lo que entra a la panadería' : 'Venta de la ruta (tiendas + casa en casa)'}</span><span className="font-black">{formatCurrency(u.venta)}</span></div>
+                        {u.ventaCasa > 0 && (
+                            <div className="flex justify-between"><span className="font-bold">+ Casa en casa (sin tendero)</span><span className="font-black">{formatCurrency(u.ventaCasa)}</span></div>
+                        )}
+                        <div className="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-0.5"><span className="font-black">= Lo que entra a la panadería</span><span className="font-black">{formatCurrency(u.venta)}</span></div>
                         <div className="flex justify-between text-rose-700 dark:text-rose-300"><span className="font-bold">− Lo que cuesta el pan vendido</span><span className="font-black">−{formatCurrency(u.costoPan)}</span></div>
                         <div className="flex justify-between items-center text-rose-700 dark:text-rose-300 gap-2">
                             <span className="font-bold flex items-center gap-1.5 flex-wrap">− Vendedor ({d.vendedor})
@@ -1533,11 +1545,22 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             </span>
                             <span className="font-black">−{formatCurrency(u.comisionVendedor)}</span>
                         </div>
+                        {/* Gasolina que se le dio al vendedor (2026-12-12) */}
+                        <div className="flex justify-between items-center text-rose-700 dark:text-rose-300 gap-2">
+                            <span className="font-bold flex items-center gap-1.5">− Gasolina
+                                {isAdmin && !bloqueado && (
+                                    <input type="number" min={0} inputMode="numeric" aria-label="Gasolina que se le dio al vendedor" placeholder="0"
+                                        className={cn(inputCls, 'w-24 h-7 text-center')} value={d.gasolina || ''}
+                                        onChange={e => cambiar({ ...d, gasolina: num(e.target.value) || undefined })} />
+                                )}
+                            </span>
+                            <span className="font-black">−{formatCurrency(u.gasolina)}</span>
+                        </div>
                         <div className={cn('flex justify-between border-t border-slate-300 dark:border-slate-600 pt-1 text-base', u.utilidad >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
                             <span className="font-black">= Tu utilidad</span><span className="font-black">{formatCurrency(u.utilidad)} <span className="text-xs">({u.margenPct.toFixed(0)}%)</span></span>
                         </div>
                     </div>
-                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">La parte del tendero es la diferencia entre el precio al público y lo que te paga la tienda. No incluye gasolina.</p>
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">El {u.tenderoPct}% del tendero ya viene descontado en lo que te paga la tienda: se muestra, pero no se resta dos veces.</p>
                     {u.motivos.length > 0 && (
                         <ul className="text-xs font-bold text-slate-800 dark:text-slate-200 space-y-0.5 list-disc ml-4">
                             {u.motivos.map(m => <li key={m}>{m}</li>)}
