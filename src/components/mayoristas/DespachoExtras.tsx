@@ -9,45 +9,155 @@ import {
   type Despacho, type MetodoCobro, type VentaCasa, type CatalogoLinea,
 } from '@/lib/rutas-reparto';
 import { enlaceWhatsapp, type DatosTienda } from '@/lib/despachos-nube';
+import {
+  PRODUCCION_PROPIA, preciosProductoDespacho, problemasProductoDespacho, textoEmpaque,
+  type DatosProductoDespacho, type ModoPrecio,
+} from '@/lib/producto-despacho';
 
 /** Piezas del Despacho agregadas el 2026-11-19 (pedido de Gonzalo). */
 
 const campo = 'h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-base font-bold text-slate-900 dark:text-slate-100 outline-none focus:border-indigo-500';
 const soloNumero = (v: string) => { const x = parseFloat(v.replace(/[^\d.]/g, '')); return Number.isFinite(x) && x > 0 ? x : 0; };
 
-// ── Crear pan nuevo desde el despacho ──────────────────────────────────────────
-export function CrearPanRapido({ nombreInicial, onCrear, onCancelar }: {
+// ── Producto completo desde el despacho (2026-12-18) ──────────────────────────
+// Proveedor o Producción propia, categoría existente, empaque, costo, precios o % de ganancia
+// y % del vendedor. Queda en Gestión de Productos y entra al carro.
+export function CrearProductoDespacho({ nombreInicial, proveedores, categorias, nombresExistentes, onCrear, onCancelar }: {
   nombreInicial: string;
-  onCrear: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
+  proveedores: { id: string; nombre: string }[];
+  categorias: string[];
+  nombresExistentes: string[];
+  onCrear: (d: DatosProductoDespacho) => Promise<CatalogoLinea | null>;
   onCancelar: () => void;
 }) {
   const [nombre, setNombre] = useState(nombreInicial);
+  const [proveedorId, setProveedorId] = useState(PRODUCCION_PROPIA);
+  const [categoria, setCategoria] = useState(() => categorias.find(c => c.toLowerCase() === 'panes') || '');
+  const [paquete, setPaquete] = useState(false);
+  const [unidades, setUnidades] = useState('7');
+  const [costo, setCosto] = useState('');
+  const [modo, setModo] = useState<ModoPrecio>('manual');
   const [publico, setPublico] = useState('');
   const [mayor, setMayor] = useState('');
+  const [gPub, setGPub] = useState('60');
+  const [gTienda, setGTienda] = useState('30');
+  const [comision, setComision] = useState('20');
   const [guardando, setGuardando] = useState(false);
-  const pPub = soloNumero(publico);
-  const pMay = soloNumero(mayor);
-  const listo = nombre.trim().length >= 2 && pPub > 0 && pMay > 0;
+  const [intento, setIntento] = useState(false);
+
+  const datos: DatosProductoDespacho = {
+    nombre, proveedorId, categoria,
+    unidadesPaquete: paquete ? Math.round(soloNumero(unidades)) : 1,
+    costo: soloNumero(costo), modoPrecio: modo,
+    precioPublico: soloNumero(publico), precioMayor: soloNumero(mayor),
+    gananciaPublicoPct: soloNumero(gPub), gananciaTiendaPct: soloNumero(gTienda),
+    comisionVendedorPct: soloNumero(comision),
+  };
+  const precios = preciosProductoDespacho(datos);
+  const problemas = problemasProductoDespacho(datos, categorias, nombresExistentes);
+  const unidad = paquete ? 'paquete' : 'unidad';
+  const lbl = 'block text-xs font-bold text-slate-700 dark:text-slate-200';
+  const chip = (activo: boolean) => cn('flex-1 h-10 rounded-xl border-2 text-sm font-black', activo
+    ? 'border-indigo-600 bg-indigo-600 text-white'
+    : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100');
+
   return (
-    <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 p-3 space-y-2">
-      <p className="text-sm font-black text-indigo-900 dark:text-indigo-100">Pan nuevo (queda en Gestión de Productos, categoría Panes)</p>
-      <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">Nombre del pan
-        <input className={cn(campo, 'w-full mt-1')} value={nombre} onChange={e => setNombre(e.target.value)} autoFocus />
+    <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 p-3 space-y-3">
+      <p className="text-sm font-black text-indigo-900 dark:text-indigo-100">Producto nuevo (queda en Gestión de Productos y entra al carro)</p>
+      <label className={lbl}>Nombre
+        <input className={cn(campo, 'w-full mt-1')} value={nombre} onChange={e => setNombre(e.target.value)} autoFocus placeholder="Ej: Pan mantequilla x7" />
       </label>
       <div className="grid grid-cols-2 gap-2">
-        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">Precio al público (unidad)
-          <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" placeholder="Ej: 500" value={publico} onChange={e => setPublico(e.target.value)} />
+        <label className={lbl}>Proveedor
+          <select aria-label="Proveedor del producto" className={cn(campo, 'w-full mt-1 text-sm')} value={proveedorId} onChange={e => setProveedorId(e.target.value)}>
+            <option value={PRODUCCION_PROPIA}>Producción propia</option>
+            {proveedores.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
         </label>
-        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">Precio por mayor (tienda)
-          <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" placeholder="Ej: 400" value={mayor} onChange={e => setMayor(e.target.value)} />
+        <label className={lbl}>Categoría
+          <select aria-label="Categoría del producto" className={cn(campo, 'w-full mt-1 text-sm')} value={categoria} onChange={e => setCategoria(e.target.value)}>
+            <option value="">Escoja…</option>
+            {categorias.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
         </label>
       </div>
-      {pPub > 0 && pMay > pPub && <p className="text-xs font-bold text-rose-700">El precio por mayor no puede ser más alto que el del público.</p>}
+      {categorias.length === 0 && <p className="text-xs font-bold text-amber-800 dark:text-amber-200">No se encontraron categorías. Créelas primero en Configuración.</p>}
+
+      <div className="space-y-1.5">
+        <p className={lbl}>Empaque</p>
+        <div className="flex gap-2">
+          <button type="button" className={chip(!paquete)} onClick={() => setPaquete(false)}>Individual</button>
+          <button type="button" className={chip(paquete)} onClick={() => setPaquete(true)}>Paquete (grupal)</button>
+        </div>
+        {paquete && (
+          <div className="space-y-1">
+            <div className="flex gap-1.5 flex-wrap">
+              {[5, 7, 10, 12].map(n => (
+                <button key={n} type="button" onClick={() => setUnidades(String(n))}
+                  className={cn('h-9 px-3 rounded-lg border text-sm font-black', soloNumero(unidades) === n ? 'border-indigo-600 bg-indigo-100 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-100' : 'border-slate-300 dark:border-slate-600')}>
+                  x{n}
+                </button>
+              ))}
+            </div>
+            <label className={lbl}>Panes dentro de cada paquete
+              <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" value={unidades} onChange={e => setUnidades(e.target.value)} />
+            </label>
+          </div>
+        )}
+      </div>
+
+      <label className={lbl}>Costo por {unidad} (opcional si escribe los precios)
+        <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" placeholder="Ej: 2000" value={costo} onChange={e => setCosto(e.target.value)} />
+      </label>
+
+      <div className="space-y-1.5">
+        <p className={lbl}>Precios por {unidad}</p>
+        <div className="flex gap-2">
+          <button type="button" className={chip(modo === 'manual')} onClick={() => setModo('manual')}>Escribo los precios</button>
+          <button type="button" className={chip(modo === 'porcentaje')} onClick={() => setModo('porcentaje')}>Con % de ganancia</button>
+        </div>
+        {modo === 'manual' ? (
+          <div className="grid grid-cols-2 gap-2">
+            <label className={lbl}>Precio al público
+              <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" placeholder="Ej: 3500" value={publico} onChange={e => setPublico(e.target.value)} />
+            </label>
+            <label className={lbl}>Precio por mayor (tienda)
+              <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" placeholder="Ej: 2800" value={mayor} onChange={e => setMayor(e.target.value)} />
+            </label>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <label className={lbl}>% ganancia público
+              <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" value={gPub} onChange={e => setGPub(e.target.value)} />
+            </label>
+            <label className={lbl}>% ganancia tienda
+              <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" value={gTienda} onChange={e => setGTienda(e.target.value)} />
+            </label>
+          </div>
+        )}
+        {(precios.publico > 0 || precios.mayor > 0) && (
+          <p className="text-sm font-black text-slate-900 dark:text-slate-100">
+            Público ${precios.publico.toLocaleString('es-CO')} · Tienda ${precios.mayor.toLocaleString('es-CO')}
+            {modo === 'porcentaje' && <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">Calculado sobre el costo y redondeado a $50.</span>}
+          </p>
+        )}
+      </div>
+
+      <label className={lbl}>% del vendedor
+        <input className={cn(campo, 'w-full mt-1')} inputMode="numeric" value={comision} onChange={e => setComision(e.target.value)} />
+      </label>
+
+      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">{textoEmpaque(datos.unidadesPaquete)} · {categoria || 'sin categoría'} · {proveedorId === PRODUCCION_PROPIA ? 'Producción propia' : (proveedores.find(p => p.id === proveedorId)?.nombre || '')}</p>
+      {intento && problemas.length > 0 && (
+        <ul className="text-xs font-bold text-rose-700 dark:text-rose-300 list-disc pl-4">{problemas.map(x => <li key={x}>{x}</li>)}</ul>
+      )}
       <div className="flex gap-2">
-        <button type="button" disabled={!listo || pMay > pPub || guardando}
+        <button type="button" disabled={guardando}
           onClick={async () => {
+            setIntento(true);
+            if (problemas.length > 0) return;
             setGuardando(true);
-            try { await onCrear({ nombre: nombre.trim(), precioPublico: pPub, precioMayorista: pMay }); }
+            try { await onCrear({ ...datos, nombre: nombre.trim() }); }
             finally { setGuardando(false); }
           }}
           className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm disabled:opacity-40">

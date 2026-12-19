@@ -25,6 +25,7 @@ import type { Producto, PrecioProveedor, Cliente } from '@/types';
 import { ProductAvatar } from '@/components/ui/ProductAvatar';
 import { exportCSV, getExportFilename } from '@/lib/exportUtils';
 import RutasReparto from '@/components/mayoristas/RutasReparto';
+import { PRODUCCION_PROPIA, preciosProductoDespacho, problemasProductoDespacho, descuentoMayoristaPct, textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
 import PanEmpaqueModal, { type FuenteCosto } from '@/components/mayoristas/PanEmpaqueModal';
 
 import type { ClienteMayorista, MetodoPago, Abono, TicketPendiente, HistorialMayorista, MayoristasProps } from '@/types/mayoristas';
@@ -1429,6 +1430,26 @@ export default function Mayoristas({ productos: productosProp, precios, clientes
         setPerfilTab('pagados');
     };
 
+    // Proveedores y categorías (solo las que ya existen) para crear producto desde el despacho (2026-12-18)
+    const [proveedoresLista, setProveedoresLista] = useState<{ id: string; nombre: string }[]>([]);
+    const [categoriasProducto, setCategoriasProducto] = useState<string[]>([]);
+    useEffect(() => {
+        let vivo = true;
+        (async () => {
+            try {
+                const [provs, conf] = await Promise.all([db.getAllProveedores(), db.getConfiguracion()]);
+                if (!vivo) return;
+                setProveedoresLista((provs || []).filter((p: any) => p?.id && p?.nombre).map((p: any) => ({ id: p.id, nombre: p.nombre })).sort((a: { nombre: string }, b: { nombre: string }) => a.nombre.localeCompare(b.nombre, 'es')));
+                const cats = ((conf?.categorias || []) as { nombre?: string; tipo?: string }[])
+                    .filter(c => c?.nombre && c.tipo !== 'insumo').map(c => c.nombre as string);
+                setCategoriasProducto(Array.from(new Set(cats)).sort((a, b) => a.localeCompare(b, 'es')));
+            } catch (e) {
+                console.warn('[Mayoristas] No se pudieron leer proveedores/categorías', e);
+            }
+        })();
+        return () => { vivo = false; };
+    }, []);
+
     // ── Pan de empaque: crear / editar con % para la tienda y % del repartidor ──
     const [panEmpaque, setPanEmpaque] = useState<{ abierto: boolean; producto: Producto | null }>({ abierto: false, producto: null });
     const abrirPanEmpaque = (producto: Producto | null = null) => setPanEmpaque({ abierto: true, producto });
@@ -1460,33 +1481,57 @@ export default function Mayoristas({ productos: productosProp, precios, clientes
     };
 
     // ── Pan nuevo creado desde el Despacho (2026-11-19): queda en Gestión de Productos, categoría Panes ──
-    const crearPanDespacho = async (d: { nombre: string; precioPublico: number; precioMayorista: number }) => {
+    // Sin configuración guardada en este equipo: se usan las categorías que ya tienen los productos (nunca se inventan)
+    const categoriasDespacho = categoriasProducto.length > 0
+        ? categoriasProducto
+        : Array.from(new Set(productos.map(p => p.categoria).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+    const crearPanDespacho = async (d: DatosProductoDespacho) => {
+        // Producto completo desde el despacho (2026-12-18): proveedor, categoría existente, empaque, precios y % vendedor
         const nombre = d.nombre.trim();
-        const pvp = Math.round(d.precioPublico * 100) / 100;
-        const mayor = Math.round(d.precioMayorista * 100) / 100;
-        if (!nombre || isNaN(pvp) || pvp <= 0 || isNaN(mayor) || mayor <= 0 || mayor > pvp) {
-            toast.error('Revisa el nombre y los precios del pan.');
-            return null;
-        }
-        const dup = productos.find(p => p.nombre.trim().toLowerCase() === nombre.toLowerCase());
-        if (dup) { toast.error(`Ya existe "${dup.nombre}". Búscalo con "Ver todos los productos".`); return null; }
+        const problemas = problemasProductoDespacho(d, categoriasDespacho, productos.map(p => p.nombre));
+        if (problemas.length > 0) { toast.error(problemas[0]); return null; }
+        const { publico, mayor } = preciosProductoDespacho(d);
+        const costo = Math.round((Number(d.costo) || 0) * 100) / 100;
+        const propia = d.proveedorId === PRODUCCION_PROPIA;
         const ahora = new Date().toISOString();
-        const descuento = Math.round((1 - mayor / pvp) * 10000) / 100;
         const prod: Producto = {
-            id: generateUUID(), nombre, categoria: 'Panes', descripcion: 'Creado desde Despacho',
-            precioVenta: pvp, margenUtilidad: 0, tipo: 'elaborado', costoBase: 0,
-            descuentoMayorista: descuento, createdAt: ahora, updatedAt: ahora,
+            id: generateUUID(), nombre, categoria: d.categoria,
+            descripcion: `Creado desde Despacho · ${textoEmpaque(d.unidadesPaquete)}`,
+            precioVenta: publico,
+            margenUtilidad: costo > 0 ? Math.round(((publico - costo) / costo) * 10000) / 100 : 0,
+            tipo: 'elaborado',
+            costoBase: propia ? costo : 0,
+            descuentoMayorista: descuentoMayoristaPct(publico, mayor),
+            comisionRepartidor: d.comisionVendedorPct,
+            ...(d.unidadesPaquete > 1 ? { unidadesPaquete: d.unidadesPaquete } : {}),
+            createdAt: ahora, updatedAt: ahora,
         } as Producto;
         try {
             await db.addProducto(prod);
         } catch (e) {
-            console.error('[Mayoristas] No se pudo crear el pan desde Despacho', e);
-            toast.error('No se pudo crear el pan');
+            console.error('[Mayoristas] No se pudo crear el producto desde Despacho', e);
+            toast.error('No se pudo crear el producto');
             return null;
         }
+        // El producto ya quedó: si falla el precio del proveedor solo se avisa (no se repite el producto)
+        try {
+            if (!propia && costo > 0) {
+                await db.addPrecio({
+                    id: generateUUID(), productoId: prod.id, proveedorId: d.proveedorId, precioCosto: costo,
+                    fechaActualizacion: ahora, destino: 'venta', notas: 'Creado desde Despacho',
+                    ...(d.unidadesPaquete > 1 ? { tipoEmbalaje: 'paquete', cantidadEmbalaje: d.unidadesPaquete } : {}),
+                });
+            }
+        } catch (e) {
+            console.error('[Mayoristas] No se pudo guardar el costo del proveedor', e);
+            toast.warning('El producto quedó creado, pero el costo del proveedor no se guardó. Póngalo en Gestión de Proveedores.');
+        }
         setProductosLocales(prev => [...prev.filter(p => p.id !== prod.id), prod]);
-        toast.success(`"${nombre}" creado en Gestión de Productos (Panes) y cargado al carro.`);
-        return { productoId: prod.id, nombre, categoria: 'Panes', costo: 0, precioMayorista: mayor, pvp };
+        toast.success(`"${nombre}" creado en Gestión de Productos (${d.categoria}) y cargado al carro.`);
+        return {
+            productoId: prod.id, nombre, categoria: d.categoria, costo, costoEstimado: !(costo > 0),
+            precioMayorista: mayor, pvp: publico, unidadesPaquete: d.unidadesPaquete,
+        };
     };
     const categoriasCatalogo = Array.from(new Set(productos.filter(p => p.tipo === 'elaborado').map(p => p.categoria).filter(Boolean))).sort();
     const costoPanEmpaque = panEmpaque.producto
@@ -4309,6 +4354,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}th,td{bo
                             costoEstimado: t.costoFuente === 'estimado',
                             precioMayorista: t.precioMayorista,
                             pvp: t.pvp,
+                            unidadesPaquete: t.producto.unidadesPaquete,
                         }))}
                         clientes={clientes}
                         config={config}
@@ -4318,6 +4364,9 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}th,td{bo
                         formatCurrency={formatCurrency}
                         usuarioId={usuario?.id || 'admin'}
                         onCrearPan={crearPanDespacho}
+                        proveedores={proveedoresLista}
+                        categoriasProducto={categoriasDespacho}
+                        nombresProductos={productos.map(p => p.nombre)}
                         cajasAbiertas={cajasAbiertas}
                         registrarMovimientoCaja={registrarMovimientoCaja}
                         onCrearTienda={async ({ nombre, ciudad, telefono }) => {
