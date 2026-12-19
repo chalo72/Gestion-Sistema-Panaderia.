@@ -191,3 +191,36 @@ export function textoRecibimiento(d: Despacho, fmt: (n: number) => string): stri
     if (c.regaloValor) t += `\nRegalos ${fmt(c.regaloValor)}${d.recibimiento.notaRegalo ? ` (${d.recibimiento.notaRegalo})` : ''}`;
     return t;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Plata del recibimiento → caja "Rutas" (2026-12-18, Gonzalo: AUTORIZO)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface CajaAbiertaRef { id: string; cajaNombre?: string; estado?: string; fechaApertura: string }
+
+const diaLocalDe = (iso: string) => {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const nombreNorm = (s?: string) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Cajas abiertas HOY (nunca una de días anteriores: regla de caja-cerrada-no-se-reabre). */
+export function cajasAbiertasHoy<T extends CajaAbiertaRef>(cajas: T[], ahora: Date = new Date()): T[] {
+    const hoy = diaLocalDe(ahora.toISOString());
+    return cajas.filter(c => (c.estado ?? 'abierta') === 'abierta' && diaLocalDe(c.fechaApertura) === hoy);
+}
+
+/** La caja de las rutas abierta hoy: se llama "Rutas" (o lleva "ruta" en el nombre). */
+export function cajaRutasAbierta<T extends CajaAbiertaRef>(cajas: T[], ahora: Date = new Date()): T | null {
+    const hoy = cajasAbiertasHoy(cajas, ahora);
+    return hoy.find(c => nombreNorm(c.cajaNombre) === 'rutas')
+        || hoy.find(c => /\bruta/.test(nombreNorm(c.cajaNombre)))
+        || null;
+}
+
+/** Motivo del ingreso en la caja: se ve en Control de Caja y en el Libro de Caja. */
+export function motivoIngresoRuta(d: Pick<Despacho, 'rutaNombre' | 'vendedor' | 'fecha'>): string {
+    const ruta = /^\s*ruta\b/i.test(d.rutaNombre || '') ? d.rutaNombre.trim() : `Ruta ${d.rutaNombre}`;
+    return `${ruta} · ${d.vendedor} · ${d.fecha}`;
+}

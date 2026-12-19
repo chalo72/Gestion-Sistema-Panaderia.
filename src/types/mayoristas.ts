@@ -56,4 +56,7 @@ export interface MayoristasProps {
     updateCreditoCliente?: (id: string, updates: any) => Promise<void>;
     deleteCreditoCliente?: (id: string) => Promise<void>;
     registrarPagoCredito?: (id: string, pago: any) => Promise<void>;
+    /** Cajas abiertas y registro de movimientos: la plata del recibimiento de ruta entra a la caja "Rutas" (2026-12-18). */
+    cajasAbiertas?: any[];
+    registrarMovimientoCaja?: (mov: { tipo: 'entrada' | 'salida'; monto: number; motivo: string }, tipo?: 'entrada' | 'salida', motivo?: string, usuarioId?: string, cajaId?: string) => Promise<void>;
 }

@@ -94,3 +94,32 @@ describe('recibimiento de la ruta', () => {
         expect(t).toContain('Fiado $1600 a Tienda Don José');
     });
 });
+
+import { cajaRutasAbierta, cajasAbiertasHoy, motivoIngresoRuta } from './recibimiento-ruta';
+
+describe('caja Rutas', () => {
+    const ahora = new Date('2026-12-18T15:00:00');
+    const hoy = new Date('2026-12-18T07:00:00').toISOString();
+    const ayer = new Date('2026-12-17T07:00:00').toISOString();
+    it('escoge la caja "Rutas" abierta hoy', () => {
+        const cajas = [
+            { id: 'a', cajaNombre: 'Caja Principal', estado: 'abierta', fechaApertura: hoy },
+            { id: 'b', cajaNombre: 'Rutas', estado: 'abierta', fechaApertura: hoy },
+        ];
+        expect(cajaRutasAbierta(cajas, ahora)?.id).toBe('b');
+    });
+    it('acepta "Venta de rutas" y no toma una caja de ayer ni una cerrada', () => {
+        expect(cajaRutasAbierta([{ id: 'v', cajaNombre: 'Venta de Rutas', estado: 'abierta', fechaApertura: hoy }], ahora)?.id).toBe('v');
+        expect(cajaRutasAbierta([{ id: 'x', cajaNombre: 'Rutas', estado: 'abierta', fechaApertura: ayer }], ahora)).toBeNull();
+        expect(cajaRutasAbierta([{ id: 'y', cajaNombre: 'Rutas', estado: 'cerrada', fechaApertura: hoy }], ahora)).toBeNull();
+    });
+    it('sin caja Rutas no escoge otra sola', () => {
+        const cajas = [{ id: 'a', cajaNombre: 'Caja Principal', estado: 'abierta', fechaApertura: hoy }];
+        expect(cajaRutasAbierta(cajas, ahora)).toBeNull();
+        expect(cajasAbiertasHoy(cajas, ahora).map(c => c.id)).toEqual(['a']);
+    });
+    it('motivo del ingreso', () => {
+        expect(motivoIngresoRuta({ rutaNombre: 'Vereda', vendedor: 'Guineo', fecha: '2026-12-18' })).toBe('Ruta Vereda · Guineo · 2026-12-18');
+        expect(motivoIngresoRuta({ rutaNombre: 'Ruta Norte', vendedor: 'Ana', fecha: '2026-12-18' })).toBe('Ruta Norte · Ana · 2026-12-18');
+    });
+});

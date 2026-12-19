@@ -729,6 +729,8 @@ const App = () => {
           updateCreditoCliente={updateCreditoCliente}
           deleteCreditoCliente={deleteCreditoCliente}
           registrarPagoCredito={registrarPagoCredito}
+          cajasAbiertas={sesionesCaja.filter(c => c.estado === 'abierta')}
+          registrarMovimientoCaja={registrarMovimientoCaja}
         />;
       case 'reportes':
         return (

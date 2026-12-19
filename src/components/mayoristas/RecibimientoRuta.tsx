@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ClipboardCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ClipboardCheck, AlertTriangle, CheckCircle2, Wallet } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Despacho } from '@/lib/rutas-reparto';
 import {
-    recibimientoInicial, cuadrarRecibimiento, type Recibimiento, type LineaRecibimiento,
+    recibimientoInicial, cuadrarRecibimiento, cajaRutasAbierta, cajasAbiertasHoy,
+    type Recibimiento, type LineaRecibimiento, type CajaAbiertaRef,
 } from '@/lib/recibimiento-ruta';
 
 /**
@@ -236,5 +237,70 @@ export default function RecibimientoRuta({ despacho, clientes, formatCurrency, o
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * Plata del recibimiento → caja (2026-12-18). Entra sola a la caja "Rutas" si está abierta hoy;
+ * si no, aquí se ve a dónde fue o se escoge una caja abierta de hoy. Nunca se mete dos veces.
+ */
+export function IngresoCajaRuta({ despacho, cajasAbiertas, disponible, formatCurrency, onIngresar }: {
+    despacho: Despacho;
+    cajasAbiertas: CajaAbiertaRef[];
+    disponible: boolean;
+    formatCurrency: (v: number) => string;
+    onIngresar: (caja: CajaAbiertaRef) => Promise<void>;
+}) {
+    const monto = Math.round(Number(despacho.recibimiento?.efectivoEntregado) || 0);
+    const hoy = useMemo(() => cajasAbiertasHoy(cajasAbiertas), [cajasAbiertas]);
+    const [cajaId, setCajaId] = useState(() => cajaRutasAbierta(cajasAbiertas)?.id || '');
+    const [ocupado, setOcupado] = useState(false);
+
+    if (despacho.cajaIngreso) {
+        return (
+            <p className="text-sm font-black text-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 dark:text-emerald-200 border border-emerald-300 rounded-xl px-3 py-2 flex items-center gap-2">
+                <Wallet className="w-4 h-4" /> {formatCurrency(despacho.cajaIngreso.monto)} entraron a la caja {despacho.cajaIngreso.cajaNombre || ''}.
+            </p>
+        );
+    }
+    if (monto <= 0 || !disponible) return null;
+    return (
+        <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+            <p className="text-sm font-black text-amber-900 dark:text-amber-100 flex items-center gap-2">
+                <Wallet className="w-4 h-4" /> Falta meter {formatCurrency(monto)} a una caja
+            </p>
+            {hoy.length === 0 ? (
+                <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                    No hay ninguna caja abierta hoy. Abra la caja «Rutas» en Control de Caja y vuelva a este despacho.
+                </p>
+            ) : (
+                <div className="flex gap-2 flex-wrap">
+                    <select
+                        aria-label="Caja a donde entra la plata de la ruta"
+                        className="flex-1 min-w-[10rem] h-10 rounded-lg border border-amber-300 bg-white dark:bg-slate-900 px-2 text-sm font-bold"
+                        value={cajaId}
+                        onChange={e => setCajaId(e.target.value)}
+                    >
+                        <option value="">Escoja la caja…</option>
+                        {hoy.map(c => <option key={c.id} value={c.id}>{c.cajaNombre || 'Caja sin nombre'}</option>)}
+                    </select>
+                    <Button
+                        disabled={!cajaId || ocupado}
+                        onClick={async () => {
+                            const caja = hoy.find(c => c.id === cajaId);
+                            if (!caja) return;
+                            setOcupado(true);
+                            try { await onIngresar(caja); } finally { setOcupado(false); }
+                        }}
+                        className="h-10 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black uppercase text-xs"
+                    >Meter a la caja</Button>
+                </div>
+            )}
+            {!cajaRutasAbierta(cajasAbiertas) && (
+                <p className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                    Consejo: cree una caja llamada «Rutas» (Control de Caja → Agregar nueva caja). Si está abierta, la plata entra sola al cerrar la ruta.
+                </p>
+            )}
+        </div>
     );
 }
