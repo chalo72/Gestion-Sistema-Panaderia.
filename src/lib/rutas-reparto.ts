@@ -165,6 +165,8 @@ export interface CatalogoLinea {
     costoEstimado?: boolean;
     precioMayorista: number;
     pvp: number;
+    /** Empaque: panes por paquete (1 o vacío = individual). */
+    unidadesPaquete?: number;
 }
 
 export interface ClienteRef {

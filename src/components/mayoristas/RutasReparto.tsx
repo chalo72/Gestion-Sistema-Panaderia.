@@ -4,10 +4,11 @@ import {
     AlertTriangle, CheckCircle2, Package, TrendingUp, TrendingDown, Minus, Navigation, Lightbulb,
     PlayCircle, ClipboardCheck, Banknote, X, Home,
 } from 'lucide-react';
-import { CrearPanRapido, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
+import { CrearProductoDespacho, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
 import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } from '@/lib/despachos-nube';
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
 import { despachoDesdeRecibimiento, textoRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
+import { textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
 import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
@@ -40,8 +41,12 @@ interface Props {
     updateCliente: (id: string, updates: any) => Promise<void>;
     formatCurrency: (v: number) => string;
     usuarioId: string;
-    /** Crea un pan nuevo en Gestión de Productos (categoría Panes) desde el despacho. */
-    onCrearPan?: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
+    /** Crea un producto completo en Gestión de Productos desde el despacho (2026-12-18). */
+    onCrearPan?: (d: DatosProductoDespacho) => Promise<CatalogoLinea | null>;
+    /** Para el formulario de producto nuevo: proveedores, categorías existentes y nombres ya usados. */
+    proveedores?: { id: string; nombre: string }[];
+    categoriasProducto?: string[];
+    nombresProductos?: string[];
     /** Crea una tienda nueva (cliente mayorista) desde el editor de ruta, en el pueblo elegido. */
     onCrearTienda?: (d: { nombre: string; ciudad: string; telefono?: string }) => Promise<{ id: string; nombre: string; ciudad?: string } | null>;
     /** Plata del recibimiento → caja "Rutas" (2026-12-18). */
@@ -84,6 +89,7 @@ const ndLabelCls = 'block text-[11px] font-black uppercase tracking-widest text-
 
 export default function RutasReparto({
     catalogo, clientes, config, creditosClientes, addCreditoCliente, updateCliente, formatCurrency, usuarioId, onCrearPan, onCrearTienda,
+    proveedores = [], categoriasProducto = [], nombresProductos = [],
     cajasAbiertas = [], registrarMovimientoCaja,
 }: Props) {
     const [seccion, setSeccion] = useState<Seccion>('despachos');
@@ -348,6 +354,9 @@ export default function RutasReparto({
                     trabajadores={listaVendedores}
                     despachos={despachos}
                     onCrearPan={onCrearPan}
+                    proveedores={proveedores}
+                    categoriasProducto={categoriasProducto}
+                    nombresProductos={nombresProductos}
                     onCerrar={() => setNuevoDespacho(false)}
                     onCrear={d => {
                         const guardado = guardarDespacho(sincronizarLineasConCarga(d));
@@ -761,10 +770,11 @@ function EditorRuta({ ruta, clientes, trabajadores, onCerrar, onGuardar, onCrear
 // ═════════════════════════════════════════════════════════════════════════════
 // NUEVO DESPACHO (carga)
 // ═════════════════════════════════════════════════════════════════════════════
-function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onCrear, onCrearPan }: {
+function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onCrear, onCrearPan, proveedores, categoriasProducto, nombresProductos }: {
     rutas: RutaReparto[]; catalogo: CatalogoLinea[]; trabajadores: string[]; despachos: Despacho[];
     onCerrar: () => void; onCrear: (d: Despacho) => void;
-    onCrearPan?: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
+    onCrearPan?: (d: DatosProductoDespacho) => Promise<CatalogoLinea | null>;
+    proveedores: { id: string; nombre: string }[]; categoriasProducto: string[]; nombresProductos: string[];
 }) {
     // 2026-12-12 (Gonzalo: "se ve enredado"): por pasos → 1 Ruta · 2 Pan · 3 Revisar
     const [paso, setPaso] = useState<1 | 2 | 3>(1);
@@ -991,19 +1001,23 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
                                 className={cn(ndFieldCls, 'h-11 text-base shadow-none')}
                             />
                             {resultados.length > 0 && (
-                                <div className="rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                                /* Tarjetas tipo punto de venta (2026-12-18, Gonzalo: "como un post"): un toque = al carro */
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-80 overflow-y-auto p-0.5">
                                     {resultados.map(c => (
                                         <button
                                             key={c.productoId}
                                             type="button"
-                                            className="w-full text-left px-3 py-2.5 flex justify-between items-center gap-2 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                                            aria-label={`Agregar ${c.nombre}`}
+                                            className="relative text-left rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 min-h-[92px] flex flex-col justify-between gap-1 hover:border-indigo-500 active:scale-[0.98] transition"
                                             onClick={() => agregarACarga(c)}
                                         >
-                                            <span className="min-w-0">
-                                                <span className="block text-sm font-bold truncate !text-slate-900 dark:!text-slate-100">{c.nombre}</span>
-                                                <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">Tienda {pesos(c.precioMayorista)} · costo {pesos(c.costo)}{c.costoEstimado ? ' (estimado)' : ''}</span>
+                                            <span className="text-sm font-black leading-tight line-clamp-2 !text-slate-900 dark:!text-slate-100 pr-6">{c.nombre}</span>
+                                            <span className="flex flex-wrap gap-1">
+                                                <span className={cn('text-[10px] font-black rounded-full px-1.5 py-0.5', (c.unidadesPaquete || 1) > 1 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300')}>{textoEmpaque(c.unidadesPaquete)}</span>
+                                                {c.categoria && <span className="text-[10px] font-bold rounded-full px-1.5 py-0.5 bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 truncate max-w-full">{c.categoria}</span>}
                                             </span>
-                                            <Plus className="w-5 h-5 shrink-0 text-indigo-700 dark:text-indigo-300" aria-label="Agregar" />
+                                            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Tienda <b className="text-slate-950 dark:text-white">{pesos(c.precioMayorista)}</b>{c.pvp ? <> · Casa {pesos(c.pvp)}</> : null}</span>
+                                            <Plus className="absolute top-2 right-2 w-5 h-5 text-indigo-700 dark:text-indigo-300" aria-hidden />
                                         </button>
                                     ))}
                                 </div>
@@ -1015,12 +1029,15 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
                             )}
                             {onCrearPan && !creandoPan && (
                                 <button type="button" onClick={() => setCreandoPan(true)} className="text-xs font-black text-indigo-700 dark:text-indigo-300 underline">
-                                    {busca.trim() && resultados.length === 0 ? `Crear "${busca.trim()}" como pan nuevo` : '¿No está el pan? Crearlo'}
+                                    {busca.trim() && resultados.length === 0 ? `Crear "${busca.trim()}" como producto nuevo` : '¿No está el producto? Crearlo completo'}
                                 </button>
                             )}
                             {onCrearPan && creandoPan && (
-                                <CrearPanRapido
+                                <CrearProductoDespacho
                                     nombreInicial={busca.trim()}
+                                    proveedores={proveedores}
+                                    categorias={categoriasProducto}
+                                    nombresExistentes={nombresProductos}
                                     onCancelar={() => setCreandoPan(false)}
                                     onCrear={async datos => {
                                         const nuevo = await onCrearPan(datos);
