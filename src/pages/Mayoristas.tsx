@@ -1508,6 +1508,13 @@ export default function Mayoristas({ productos: productosProp, precios, clientes
         } as Producto;
         try {
             await db.addProducto(prod);
+        } catch (e) {
+            console.error('[Mayoristas] No se pudo crear el producto desde Despacho', e);
+            toast.error('No se pudo crear el producto');
+            return null;
+        }
+        // El producto ya quedó: si falla el precio del proveedor solo se avisa (no se repite el producto)
+        try {
             if (!propia && costo > 0) {
                 await db.addPrecio({
                     id: generateUUID(), productoId: prod.id, proveedorId: d.proveedorId, precioCosto: costo,
@@ -1516,9 +1523,8 @@ export default function Mayoristas({ productos: productosProp, precios, clientes
                 });
             }
         } catch (e) {
-            console.error('[Mayoristas] No se pudo crear el producto desde Despacho', e);
-            toast.error('No se pudo crear el producto');
-            return null;
+            console.error('[Mayoristas] No se pudo guardar el costo del proveedor', e);
+            toast.warning('El producto quedó creado, pero el costo del proveedor no se guardó. Póngalo en Gestión de Proveedores.');
         }
         setProductosLocales(prev => [...prev.filter(p => p.id !== prod.id), prod]);
         toast.success(`"${nombre}" creado en Gestión de Productos (${d.categoria}) y cargado al carro.`);
