@@ -116,6 +116,7 @@ const Gastos = lazy(() => import('@/pages/Gastos'));
 const Proveedores = lazy(() => import('@/pages/Proveedores'));
 const Reportes = lazy(() => import('@/pages/Reportes'));
 const ModoAyudante       = lazy(() => import('@/pages/ModoAyudante'));
+const MiRuta = lazy(() => import('@/pages/MiRuta'));
 const MonetizacionInfluencer = lazy(() => import('@/pages/MonetizacionInfluencer'));
 const Precios = lazy(() => import('@/pages/Precios'));
 const Clientes = lazy(() => import('@/pages/Clientes'));
@@ -792,6 +793,8 @@ const App = () => {
             updateGasto={updateGasto}
           />
         );
+      case 'mi-ruta':
+        return <MiRuta formatCurrency={formatCurrency} />;
       case 'boveda':
         return <Boveda />;
       case 'inversiones':

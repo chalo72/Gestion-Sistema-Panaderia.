@@ -30,6 +30,7 @@ export const MODULOS_CONFIGURABLES: ModuloInfo[] = [
   { id: 'clientes',         label: 'Gestión de Clientes',   seccion: 'Ventas' },
   { id: 'creditos',         label: 'Créditos a Clientes',   seccion: 'Ventas' },
   { id: 'mayoristas',       label: 'Ventas al Mayor',        seccion: 'Ventas' },
+  { id: 'mi-ruta',          label: 'Mi ruta (repartidor)',   seccion: 'Ventas' },
   { id: 'produccion',       label: 'Producción de Pan',     seccion: 'Producción' },
   { id: 'recetas',          label: 'Recetas',                seccion: 'Producción' },
   { id: 'inventario',       label: 'Inventario',             seccion: 'Producción' },
@@ -61,7 +62,7 @@ export const ROLES_CONFIGURABLES = [
   { id: 'AUXILIAR',           label: 'Auxiliar',           color: 'bg-slate-500' },
 ];
 
-const VER_VENDEDOR   = ['dashboard','ventas','historial-ventas','caja','creditos','clientes','productos','asistencia','whatsapp-hub','inventario','marketing-studio','modo-ayudante','nomina'];
+const VER_VENDEDOR   = ['dashboard','ventas','historial-ventas','caja','creditos','clientes','productos','asistencia','whatsapp-hub','inventario','marketing-studio','modo-ayudante','nomina','mi-ruta'];
 const VER_COMPRADOR  = ['dashboard','proveedores','prepedidos','recepciones','inventario','productos','precios','alertas','asistencia','nomina'];
 const VER_CONTROL_FINANCIERO = [
   'dashboard',
@@ -120,6 +121,8 @@ const PATCH_PANADERO_MODO_AYUDANTE = 'dp_patch_panadero_modo_ayudante_20260918';
 const PATCH_VENDEDOR_MODO_AYUDANTE = 'dp_patch_vendedor_modo_ayudante_20260919';
 /** Parche: todos los roles no directivos pueden consultar el horario; Nómina oculta los datos financieros. */
 const PATCH_HORARIO_NOMINA = 'dp_patch_horario_nomina_roles_20261024';
+/** Parche: nuevo módulo 'mi-ruta' (repartidor) nace visible solo para Vendedor y Gerente; apagado para el resto (2026-12-18). */
+const PATCH_MI_RUTA = 'dp_patch_mi_ruta_20261218';
 
 // ─── Persistencia ────────────────────────────────────────────────────────────
 
@@ -272,6 +275,20 @@ export function cargarPermisos(): PermisosModulos {
           };
         }
         localStorage.setItem(PATCH_HORARIO_NOMINA, '1');
+        changed = true;
+      }
+
+      if (!localStorage.getItem(PATCH_MI_RUTA)) {
+        const rolesSinMiRuta: Array<keyof PermisosModulos> = ['CONTROL_FINANCIERO', 'COMPRADOR', 'PANADERO', 'AUXILIAR'];
+        for (const rol of rolesSinMiRuta) {
+          parsed = { ...parsed, [rol]: { ...(parsed[rol] || DEFAULT_PERMISOS[rol]), 'mi-ruta': { ver: false, eliminar: false } } };
+        }
+        parsed = {
+          ...parsed,
+          VENDEDOR: { ...(parsed.VENDEDOR || DEFAULT_PERMISOS.VENDEDOR), 'mi-ruta': { ver: true, eliminar: false } },
+          GERENTE: { ...(parsed.GERENTE || DEFAULT_PERMISOS.GERENTE), 'mi-ruta': { ver: true, eliminar: true } },
+        };
+        localStorage.setItem(PATCH_MI_RUTA, '1');
         changed = true;
       }
 

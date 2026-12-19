@@ -39,6 +39,7 @@ export const VISTA_PERMISO: Partial<Record<ViewType, Permission>> = {
   'whatsapp-hub': 'VER_DASHBOARD',
   nomina: 'VER_DASHBOARD',
   'modo-ayudante': 'VER_DASHBOARD',
+  'mi-ruta': 'VER_VENTAS',
   usuarios: 'VER_USUARIOS',
   roles: 'VER_USUARIOS',
   seguridad: 'VER_FINANZAS',
