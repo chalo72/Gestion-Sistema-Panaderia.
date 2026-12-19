@@ -1122,9 +1122,13 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [recibiendo, setRecibiendo] = useState(false);
 
     /** Mete la plata entregada en una caja abierta, una sola vez por despacho. */
+    const [ingresando, setIngresando] = useState(false);
+    const ingresandoRef = useRef(false);
     const ingresarACaja = async (dx: Despacho, caja: CajaAbiertaRef): Promise<void> => {
         const monto = Math.round(Number(dx.recibimiento?.efectivoEntregado) || 0);
-        if (!registrarMovimientoCaja || monto <= 0 || dx.cajaIngreso) return;
+        if (!registrarMovimientoCaja || monto <= 0 || dx.cajaIngreso || ingresandoRef.current) return;
+        ingresandoRef.current = true;
+        setIngresando(true);
         try {
             await registrarMovimientoCaja({ tipo: 'entrada', monto, motivo: motivoIngresoRuta(dx) }, undefined, undefined, usuarioId, caja.id);
             const nuevo = onGuardar({ ...dx, cajaIngreso: { cajaId: caja.id, cajaNombre: caja.cajaNombre, monto, en: Date.now() } });
@@ -1133,6 +1137,9 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
         } catch (e) {
             console.warn('[Rutas] no se pudo meter la plata a la caja', e);
             toast.error('No se pudo meter la plata a la caja. Inténtalo otra vez abajo.');
+        } finally {
+            ingresandoRef.current = false;
+            setIngresando(false);
         }
     };
     const r = useMemo(() => resumenDespacho(d), [d]);
@@ -1669,7 +1676,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     <IngresoCajaRuta
                         despacho={d}
                         cajasAbiertas={cajasAbiertas}
-                        disponible={!!registrarMovimientoCaja}
+                        disponible={!!registrarMovimientoCaja && !ingresando}
                         formatCurrency={formatCurrency}
                         onIngresar={caja => ingresarACaja(d, caja)}
                     />
