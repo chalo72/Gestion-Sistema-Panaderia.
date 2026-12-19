@@ -50,7 +50,7 @@ const TIPO_CONFIG: Record<string, { label: string; color: string; bg: string }> 
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
-export default function Mayoristas({ productos: productosProp, precios, clientes: allClientes, addCliente, updateCliente, deleteCliente, getMejorPrecio, formatCurrency, onNavigateTo, cajaActiva, registrarVenta, creditosClientes, addCreditoCliente, updateCreditoCliente, deleteCreditoCliente, registrarPagoCredito }: MayoristasProps) {
+export default function Mayoristas({ productos: productosProp, precios, clientes: allClientes, addCliente, updateCliente, deleteCliente, getMejorPrecio, formatCurrency, onNavigateTo, cajaActiva, registrarVenta, creditosClientes, addCreditoCliente, updateCreditoCliente, deleteCreditoCliente, registrarPagoCredito, cajasAbiertas, registrarMovimientoCaja }: MayoristasProps) {
     const { usuario } = useAuth();
     const { confirmar, dialogo } = useConfirmar();
     // ── Pan de empaque / mayoreo: productos creados o editados aquí se ven sin recargar ──
@@ -4318,6 +4318,8 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}th,td{bo
                         formatCurrency={formatCurrency}
                         usuarioId={usuario?.id || 'admin'}
                         onCrearPan={crearPanDespacho}
+                        cajasAbiertas={cajasAbiertas}
+                        registrarMovimientoCaja={registrarMovimientoCaja}
                         onCrearTienda={async ({ nombre, ciudad, telefono }) => {
                             // Tienda nueva creada desde el editor de ruta (2026-12-12): queda como cliente mayorista
                             const yaExiste = clientes.find(c => c.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());

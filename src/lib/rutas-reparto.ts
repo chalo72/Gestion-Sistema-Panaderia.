@@ -151,6 +151,8 @@ export interface Despacho {
     ventasCasa?: VentaCasa[];
     /** Recibimiento rápido al regreso: una tabla por pan (2026-12-12). */
     recibimiento?: Recibimiento;
+    /** Ingreso de la plata entregada a una caja (2026-12-18): evita meterla dos veces. */
+    cajaIngreso?: { cajaId: string; cajaNombre?: string; monto: number; en: number };
     actualizadoEn: number;
 }
 

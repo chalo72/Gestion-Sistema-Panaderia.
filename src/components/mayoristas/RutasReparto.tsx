@@ -7,7 +7,8 @@ import {
 import { CrearPanRapido, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
 import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } from '@/lib/despachos-nube';
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
-import { despachoDesdeRecibimiento, textoRecibimiento } from '@/lib/recibimiento-ruta';
+import { despachoDesdeRecibimiento, textoRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
+import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,9 @@ interface Props {
     onCrearPan?: (d: { nombre: string; precioPublico: number; precioMayorista: number }) => Promise<CatalogoLinea | null>;
     /** Crea una tienda nueva (cliente mayorista) desde el editor de ruta, en el pueblo elegido. */
     onCrearTienda?: (d: { nombre: string; ciudad: string; telefono?: string }) => Promise<{ id: string; nombre: string; ciudad?: string } | null>;
+    /** Plata del recibimiento → caja "Rutas" (2026-12-18). */
+    cajasAbiertas?: CajaAbiertaRef[];
+    registrarMovimientoCaja?: (mov: { tipo: 'entrada' | 'salida'; monto: number; motivo: string }, tipo?: 'entrada' | 'salida', motivo?: string, usuarioId?: string, cajaId?: string) => Promise<void>;
 }
 
 type Seccion = 'despachos' | 'rutas' | 'tiendas' | 'casa' | 'vendedores';
@@ -80,6 +84,7 @@ const ndLabelCls = 'block text-[11px] font-black uppercase tracking-widest text-
 
 export default function RutasReparto({
     catalogo, clientes, config, creditosClientes, addCreditoCliente, updateCliente, formatCurrency, usuarioId, onCrearPan, onCrearTienda,
+    cajasAbiertas = [], registrarMovimientoCaja,
 }: Props) {
     const [seccion, setSeccion] = useState<Seccion>('despachos');
     // 2026-12-12 ("se demora mucho en cargar"): se muestra de una vez lo guardado en este aparato;
@@ -364,6 +369,9 @@ export default function RutasReparto({
                     onSalir={salirARuta}
                     onLiquidar={liquidar}
                     onCerrar={() => setDetalleId(null)}
+                    cajasAbiertas={cajasAbiertas}
+                    registrarMovimientoCaja={registrarMovimientoCaja}
+                    usuarioId={usuarioId}
                     tiendas={tiendas}
                     onGuardarTienda={async t => {
                         setTiendas(prev => ({ ...prev, [t.clienteId]: t }));
@@ -1098,12 +1106,13 @@ function NuevoDespacho({ rutas, catalogo, trabajadores, despachos, onCerrar, onC
 // ═════════════════════════════════════════════════════════════════════════════
 // DETALLE DEL DESPACHO (entregas, recogidas, cobros, regreso)
 // ═════════════════════════════════════════════════════════════════════════════
-function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuardar, onSalir, onLiquidar, onCerrar, tiendas, onGuardarTienda }: {
+function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuardar, onSalir, onLiquidar, onCerrar, tiendas, onGuardarTienda, cajasAbiertas, registrarMovimientoCaja, usuarioId }: {
     despacho: Despacho; clientes: { id: string; nombre: string; direccion?: string; ciudad?: string; telefono?: string }[];
     catalogo: CatalogoLinea[]; formatCurrency: (v: number) => string;
     onGuardar: (d: Despacho) => Despacho; onSalir: (d: Despacho) => Promise<Despacho>; onLiquidar: (d: Despacho) => Promise<Despacho>;
     onCerrar: () => void;
     tiendas: Record<string, DatosTienda>; onGuardarTienda: (t: DatosTienda) => Promise<void>;
+    cajasAbiertas: CajaAbiertaRef[]; registrarMovimientoCaja?: Props['registrarMovimientoCaja']; usuarioId: string;
 }) {
     const [d, setD] = useState<Despacho>(despacho);
     const [sucio, setSucio] = useState(false);
@@ -1111,6 +1120,28 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
     const [ocupado, setOcupado] = useState(false);
     const [agregar, setAgregar] = useState('');
     const [recibiendo, setRecibiendo] = useState(false);
+
+    /** Mete la plata entregada en una caja abierta, una sola vez por despacho. */
+    const [ingresando, setIngresando] = useState(false);
+    const ingresandoRef = useRef(false);
+    const ingresarACaja = async (dx: Despacho, caja: CajaAbiertaRef): Promise<void> => {
+        const monto = Math.round(Number(dx.recibimiento?.efectivoEntregado) || 0);
+        if (!registrarMovimientoCaja || monto <= 0 || dx.cajaIngreso || ingresandoRef.current) return;
+        ingresandoRef.current = true;
+        setIngresando(true);
+        try {
+            await registrarMovimientoCaja({ tipo: 'entrada', monto, motivo: motivoIngresoRuta(dx) }, undefined, undefined, usuarioId, caja.id);
+            const nuevo = onGuardar({ ...dx, cajaIngreso: { cajaId: caja.id, cajaNombre: caja.cajaNombre, monto, en: Date.now() } });
+            setD(nuevo);
+            toast.success(`Entraron ${formatCurrency(monto)} a la caja ${caja.cajaNombre || ''}.`);
+        } catch (e) {
+            console.warn('[Rutas] no se pudo meter la plata a la caja', e);
+            toast.error('No se pudo meter la plata a la caja. Inténtalo otra vez abajo.');
+        } finally {
+            ingresandoRef.current = false;
+            setIngresando(false);
+        }
+    };
     const r = useMemo(() => resumenDespacho(d), [d]);
     const comisionPct = d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT;
     const u = useMemo(() => utilidadRuta(r, comisionPct, { gasolina: d.gasolina }), [r, comisionPct, d.gasolina]);
@@ -1642,6 +1673,15 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     <Button variant="outline" onClick={cerrar} className="h-11 rounded-xl font-black uppercase text-xs">Cerrar</Button>
                 </div>
                 {d.recibimiento && d.estado === 'liquidado' && (
+                    <IngresoCajaRuta
+                        despacho={d}
+                        cajasAbiertas={cajasAbiertas}
+                        disponible={!!registrarMovimientoCaja && !ingresando}
+                        formatCurrency={formatCurrency}
+                        onIngresar={caja => ingresarACaja(d, caja)}
+                    />
+                )}
+                {d.recibimiento && d.estado === 'liquidado' && (
                     <pre className="whitespace-pre-wrap rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-3 text-xs font-bold text-slate-800 dark:text-slate-100">
                         {textoRecibimiento(d, formatCurrency)}
                     </pre>
@@ -1662,6 +1702,9 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                             setD(final);
                             setSucio(false);
                             setRecibiendo(false);
+                            // La plata entra sola a la caja "Rutas" si está abierta hoy; si no, se escoge abajo.
+                            const cajaRutas = cajaRutasAbierta(cajasAbiertas);
+                            if (cajaRutas) await ingresarACaja(final, cajaRutas);
                         }}
                     />
                 )}
