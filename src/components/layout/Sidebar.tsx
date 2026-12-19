@@ -152,6 +152,7 @@ export const Sidebar = React.memo(function Sidebar({
       emoji: '📝',
       items: [
         { id: 'modo-ayudante', label: 'Captura Rápida (Atrasados)', icon: FileCheck, permission: 'VER_DASHBOARD' },
+        { id: 'mi-ruta', label: 'Mi ruta', icon: Truck, permission: 'VER_VENTAS' },
       ],
     },
     {
@@ -460,6 +461,7 @@ export const Sidebar = React.memo(function Sidebar({
       activeClass: 'bg-violet-600 text-white border-transparent shadow-lg',
       items: [
         { id: 'modo-ayudante' as ViewType, label: 'Captura Rápida', icon: FileCheck, permission: 'VER_DASHBOARD' },
+        { id: 'mi-ruta' as ViewType, label: 'Mi ruta', icon: Truck, permission: 'VER_VENTAS' },
       ],
     },
     {
