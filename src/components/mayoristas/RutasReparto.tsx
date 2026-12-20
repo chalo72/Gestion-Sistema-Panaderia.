@@ -7,8 +7,9 @@ import {
 import { CrearProductoDespacho, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
 import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } from '@/lib/despachos-nube';
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
-import { despachoDesdeRecibimiento, textoRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
+import { despachoDesdeRecibimiento, textoRecibimiento, totalesRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
 import { textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
+import { totalesRutas, rangoTotales, type PeriodoTotales } from '@/lib/totales-rutas';
 import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
@@ -415,10 +416,21 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                         <p className="text-xs text-slate-500 font-bold mt-0.5">
                             {d.fecha} · {d.vendedor || 'Sin vendedor'}{d.horaSalida ? ` · salió ${d.horaSalida}` : ''}
                         </p>
+                        {d.recibimiento ? (() => {
+                            const tr = totalesRecibimiento(d.recibimiento);
+                            const tu = tr.unidades;
+                            return (
+                                <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold mt-1">
+                                    Llevó {tu.llevo} · tiendas {tu.tiendas} · casa {tu.casa}{tu.fiado ? ` · fió ${tu.fiado}` : ''}{tu.regalo ? ` · regaló ${tu.regalo}` : ''} · volvió {tu.devuelto + tu.danado}
+                                    <span className="block">Entregó {tr.entregado === null ? 'sin anotar' : formatCurrency(tr.entregado)} de {formatCurrency(tr.cuadre.entregar)}{tr.cuadre.fiadoValor > 0 ? ` · fiado ${formatCurrency(tr.cuadre.fiadoValor)}` : ''}</span>
+                                </p>
+                            );
+                        })() : (
                         <p className="text-[11px] text-slate-400 font-bold mt-1">
                             Cargó {r.totalCargado} · dejó {r.totalDejado} · recogió {r.totalRecogido} · {r.tiendasVisitadas}/{r.tiendasTotal} tiendas
                             {d.estado === 'liquidado' && r.faltanteUnidades > 0 && <span className="text-rose-600"> · faltan {r.faltanteUnidades}</span>}
                         </p>
+                        )}
                         {r.ventasCasaCount > 0 && (
                             <p className="text-[11px] text-emerald-700 font-bold mt-0.5">
                                 Casa en casa: {r.ventasCasaCount} ventas · {r.totalVendidoCasa} panes · {formatCurrency(r.ventaCasa)}
@@ -427,7 +439,7 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                     </button>
                     <div className="text-right">
                         <p className="text-sm font-black text-slate-800 dark:text-slate-100">{formatCurrency(r.ventaTotal)}</p>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase">{r.ventaCasa > 0 ? 'tiendas + casa' : 'venta neta'}</p>
+                        <p className="text-[10px] text-slate-500 font-bold uppercase">venta total</p>
                     </div>
                     <button onClick={() => onEliminar(d.id)} className="p-2 rounded-lg text-slate-300 hover:text-rose-500" title="Eliminar">
                         <Trash2 className="w-4 h-4" />
@@ -447,6 +459,7 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                     <Plus className="w-4 h-4" /> Nuevo despacho
                 </Button>
             </div>
+            {ordenados.length > 0 && <BarraTotalesRutas despachos={despachos} formatCurrency={formatCurrency} />}
             {activos.length > 0 && <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">En curso</p>}
             {activos.map(fila)}
             {hechos.length > 0 && <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 pt-2">Liquidados</p>}
@@ -1296,7 +1309,7 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                         {d.estado === 'liquidado' && 'Este despacho ya está cerrado. Aquí abajo está todo lo que pasó en la ruta.'}
                     </p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
-                        {[
+                        {!d.recibimiento && [
                             { l: 'Cargó', v: `${r.totalCargado} u.` },
                             { l: 'Dejó en tiendas', v: `${r.totalDejado} u.` },
                             { l: 'Casa en casa', v: `${r.totalVendidoCasa} u.` },
@@ -1315,6 +1328,8 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     )}
                 </div>
 
+                {/* Con recibimiento todo eso ya está en el resumen de abajo (2026-12-20) */}
+                {!d.recibimiento && (<>
                 {/* Cuadre del pan: plegado mientras va en ruta para que las tiendas queden a la vista (2026-12-12) */}
                 <details open={d.estado === 'liquidado'} className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden group">
                     <summary className="px-3 py-2.5 text-sm font-black text-slate-950 dark:text-white bg-white dark:bg-slate-900 cursor-pointer flex items-center justify-between gap-2 list-none">
@@ -1491,6 +1506,8 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     <VentasCasaEnCasa d={d} bloqueado={bloqueado} formatCurrency={formatCurrency} onCambiar={cambiar} />
                 )}
 
+                </>)}
+
                 {/* Regreso */}
                 {d.estado !== 'cargado' && !d.recibimiento && (
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
@@ -1548,6 +1565,9 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                     </div>
                 )}
 
+                {d.recibimiento ? (
+                    <TotalesRecibimiento d={d} formatCurrency={formatCurrency} />
+                ) : (<>
                 {/* Totales: plata y ganancia de la ruta (2026-12-12) */}
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                     <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><Banknote className="w-4 h-4 text-emerald-700" /> Plata de la ruta</p>
@@ -1567,6 +1587,8 @@ function DetalleDespacho({ despacho, clientes, catalogo, formatCurrency, onGuard
                         ))}
                     </div>
                 </div>
+
+                </>)}
 
                 {/* Cuentas de la ruta para el dueño + consejo de la IA (2026-12-12) */}
                 <div className="rounded-2xl border-2 border-slate-300 dark:border-slate-600 p-3 space-y-2">
@@ -1975,6 +1997,110 @@ function SeccionVendedores({ vendedores, formatCurrency, despachos, onPagar }: {
                     </CardContent>
                 </Card>
             ))}
+        </div>
+    );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// TOTALES (2026-12-20, Gonzalo: "todavía no se muestran los valores totales")
+// ═════════════════════════════════════════════════════════════════════════════
+
+function Cifra({ l, v, tono }: { l: string; v: string; tono?: 'bien' | 'mal' | 'neutro' }) {
+    return (
+        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-center">
+            <p className={cn('text-sm sm:text-base font-black tabular-nums',
+                tono === 'bien' ? 'text-emerald-700 dark:text-emerald-300' : tono === 'mal' ? 'text-rose-700 dark:text-rose-300' : 'text-slate-950 dark:text-white')}>{v}</p>
+            <p className="text-[10px] font-black uppercase leading-tight text-slate-600 dark:text-slate-400">{l}</p>
+        </div>
+    );
+}
+
+/** Resumen de un despacho cerrado con recibimiento: unidades y plata, sin mezclar regalo con tiendas. */
+function TotalesRecibimiento({ d, formatCurrency }: { d: Despacho; formatCurrency: (v: number) => string }) {
+    if (!d.recibimiento) return null;
+    const t = totalesRecibimiento(d.recibimiento);
+    const c = t.cuadre;
+    const u = t.unidades;
+    const dif = t.entregado === null ? null : t.entregado - c.entregar;
+    return (
+        <div className="rounded-2xl border-2 border-emerald-300 dark:border-emerald-800 p-3 space-y-2">
+            <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><Banknote className="w-4 h-4 text-emerald-700" /> Totales de la ruta</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">El pan</p>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                <Cifra l="Llevó" v={`${u.llevo}`} />
+                <Cifra l="Tiendas" v={`${u.tiendas}`} />
+                <Cifra l="Casa en casa" v={`${u.casa}`} />
+                <Cifra l="Fiado" v={`${u.fiado}`} />
+                <Cifra l="Regalado" v={`${u.regalo}`} />
+                <Cifra l="Devolvió bueno" v={`${u.devuelto}`} />
+                <Cifra l="Dañado" v={`${u.danado}`} tono={u.danado > 0 ? 'mal' : 'neutro'} />
+                <Cifra l="Vendido en total" v={`${u.vendidas}`} tono="bien" />
+            </div>
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 pt-1">La plata</p>
+            <div className="text-sm tabular-nums space-y-0.5">
+                <div className="flex justify-between"><span className="font-bold">Tiendas ({u.tiendas})</span><span className="font-black">{formatCurrency(c.ventaTiendas)}</span></div>
+                <div className="flex justify-between"><span className="font-bold">+ Casa en casa ({u.casa})</span><span className="font-black">{formatCurrency(c.ventaCasa)}</span></div>
+                <div className="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-0.5"><span className="font-black">= Debía entregar en plata</span><span className="font-black">{formatCurrency(c.entregar)}</span></div>
+                <div className="flex justify-between"><span className="font-bold">Entregó</span><span className="font-black">{t.entregado === null ? 'sin anotar' : formatCurrency(t.entregado)}</span></div>
+                {dif !== null && dif !== 0 && (
+                    <div className={cn('flex justify-between font-black', dif < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300')}>
+                        <span>{dif < 0 ? 'Faltó plata' : 'Sobró plata'}</span><span>{formatCurrency(Math.abs(dif))}</span>
+                    </div>
+                )}
+                {dif === 0 && <p className="text-xs font-black text-emerald-700 dark:text-emerald-300">✓ Entregó justo</p>}
+                {c.fiadoValor > 0 && <div className="flex justify-between text-amber-800 dark:text-amber-200"><span className="font-bold">Fiado{d.recibimiento.fiadoA ? ` a ${d.recibimiento.fiadoA}` : ''} (va a Créditos)</span><span className="font-black">{formatCurrency(c.fiadoValor)}</span></div>}
+                <div className="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-0.5"><span className="font-black">Venta total de la ruta</span><span className="font-black">{formatCurrency(c.ventaTotal)}</span></div>
+                <div className="flex justify-between text-indigo-800 dark:text-indigo-200"><span className="font-bold">Gana el vendedor ({d.recibimiento.comisionPct}%) · se paga aparte</span><span className="font-black">{formatCurrency(c.comision)}</span></div>
+                {c.regaloValor > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-400"><span className="font-bold">Regalado (a precio de tienda)</span><span className="font-black">{formatCurrency(c.regaloValor)}</span></div>}
+                {c.danadoCosto > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-400"><span className="font-bold">Dañado (lo que costó)</span><span className="font-black">{formatCurrency(c.danadoCosto)}</span></div>}
+            </div>
+        </div>
+    );
+}
+
+const PERIODOS: { id: PeriodoTotales; label: string }[] = [
+    { id: 'hoy', label: 'Hoy' }, { id: 'semana', label: 'Esta semana' }, { id: 'mes', label: 'Este mes' }, { id: 'todo', label: 'Todo' },
+];
+
+/** Totales de todas las rutas cerradas en el período. */
+function BarraTotalesRutas({ despachos, formatCurrency }: { despachos: Despacho[]; formatCurrency: (v: number) => string }) {
+    const [periodo, setPeriodo] = useState<PeriodoTotales>('semana');
+    const t = useMemo(() => {
+        const { desde, hasta } = rangoTotales(periodo, fechaLocal());
+        return totalesRutas(despachos, desde, hasta);
+    }, [despachos, periodo]);
+    const dif = t.entregado - t.debiaEntregar;
+    return (
+        <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-indigo-600" /> Totales de las rutas</p>
+                <div className="flex gap-1 flex-wrap" role="group" aria-label="Período de los totales">
+                    {PERIODOS.map(p => (
+                        <button key={p.id} type="button" onClick={() => setPeriodo(p.id)}
+                            className={cn('h-8 px-2.5 rounded-lg text-xs font-black border', periodo === p.id
+                                ? 'bg-indigo-600 border-indigo-600 text-white'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100')}>{p.label}</button>
+                    ))}
+                </div>
+            </div>
+            {t.rutas === 0 ? (
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No hay rutas cerradas en este período.{t.enCurso > 0 ? ` ${t.enCurso} siguen en ruta.` : ''}</p>
+            ) : (<>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    <Cifra l={`Venta total · ${t.rutas} ruta${t.rutas === 1 ? '' : 's'}`} v={formatCurrency(t.venta)} />
+                    <Cifra l="Tiendas" v={formatCurrency(t.tiendas)} />
+                    <Cifra l="Casa en casa" v={formatCurrency(t.casa)} />
+                    <Cifra l="Fiado" v={formatCurrency(t.fiado)} tono={t.fiado > 0 ? 'mal' : 'neutro'} />
+                    <Cifra l="Plata entregada" v={formatCurrency(t.entregado)} />
+                    <Cifra l={dif < 0 ? 'Faltó plata' : dif > 0 ? 'Sobró plata' : 'Entregaron justo'} v={formatCurrency(Math.abs(dif))} tono={dif < 0 ? 'mal' : 'bien'} />
+                    <Cifra l="Vendedores (comisión)" v={formatCurrency(t.vendedores)} />
+                    <Cifra l="Ganancia panadería" v={formatCurrency(t.utilidad)} tono={t.utilidad >= 0 ? 'bien' : 'mal'} />
+                </div>
+                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                    Ganancia = venta − costo del pan ({formatCurrency(t.costoPan)}) − vendedores{t.gasolina > 0 ? ` − gasolina (${formatCurrency(t.gasolina)})` : ''}.
+                    {t.regalado > 0 ? ` Regalado: ${formatCurrency(t.regalado)}.` : ''}{t.enCurso > 0 ? ` ${t.enCurso} ruta${t.enCurso === 1 ? '' : 's'} en curso (no suman todavía).` : ''}
+                </p>
+            </>)}
         </div>
     );
 }
