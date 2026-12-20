@@ -42,6 +42,22 @@ describe('totales de rutas', () => {
         expect(t.regalado).toBe(400);
         expect(totalesRutas(lista, '0000-00-00', '9999-99-99').rutas).toBe(2);
     });
+    it('despacho viejo (sin recibimiento): casa en efectivo no se cuenta dos veces y el fiado se separa', () => {
+        const viejo = {
+            id: 'v', fecha: '2026-12-20', vendedor: 'V', rutaNombre: 'Ruta Vieja', estado: 'liquidado', stockSalidaAplicado: true,
+            carga: [{ productoId: 'a', nombre: 'Pan', cantidad: 20, precioUnit: 400, costoUnit: 200, precioPublico: 500 }],
+            paradas: [{ clienteId: 't1', clienteNombre: 'T1', visitada: true, lineas: [{ productoId: 'a', nombre: 'Pan', dejado: 10, recogido: 0, motivo: 'sobrante', precioUnit: 400, costoUnit: 200 }], cobrado: 3000, metodoCobro: 'efectivo' }],
+            ventasCasa: [{ id: 'c1', hora: '10:00', productoId: 'a', nombre: 'Pan', cantidad: 4, precioUnit: 500, metodo: 'efectivo' }],
+            regreso: [], actualizadoEn: 1,
+        } as unknown as Despacho;
+        const t = totalesRutas([viejo], '2026-12-20', '2026-12-20');
+        expect(t.venta).toBe(6000);          // tiendas 4000 + casa 2000
+        expect(t.tiendas).toBe(3000);        // 4000 − 1000 a crédito
+        expect(t.fiado).toBe(1000);
+        expect(t.casa).toBe(2000);
+        expect(t.tiendas + t.casa + t.fiado).toBe(t.venta);
+        expect(t.debiaEntregar).toBe(5000);  // 3000 + 2000, sin repetir la casa
+    });
     it('rangos de período', () => {
         expect(rangoTotales('hoy', '2026-12-20')).toEqual({ desde: '2026-12-20', hasta: '2026-12-20' });
         expect(rangoTotales('semana', '2026-12-20')).toEqual({ desde: '2026-12-14', hasta: '2026-12-20' });

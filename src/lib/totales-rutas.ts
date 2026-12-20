@@ -58,8 +58,9 @@ export function totalesRutas(despachos: Despacho[], desde: string, hasta: string
             t.debiaEntregar += c.entregar;
             t.entregado += n(d.recibimiento.efectivoEntregado ?? d.efectivoRecibido);
         } else {
-            t.tiendas += r.ventaNeta; t.casa += r.ventaCasa; t.fiado += r.porCobrarCredito;
-            t.debiaEntregar += r.cobradoEfectivo + r.ventaCasaEfectivo; // efectivo esperado, como en el cuadre de caja
+            // ventaNeta ya incluye lo que quedó a crédito: se separa para que tiendas + casa + fiado = venta total
+            t.tiendas += r.ventaNeta - r.porCobrarCredito; t.casa += r.ventaCasa; t.fiado += r.porCobrarCredito;
+            t.debiaEntregar += r.cobradoEfectivo; // ya incluye la casa en casa en efectivo
             t.entregado += n(d.efectivoRecibido);
         }
     }

@@ -7,9 +7,8 @@ import {
 import { CrearProductoDespacho, VentasCasaEnCasa, DatosTiendaParada, SeccionCasaEnCasa } from '@/components/mayoristas/DespachoExtras';
 import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } from '@/lib/despachos-nube';
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
-import { despachoDesdeRecibimiento, textoRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
+import { despachoDesdeRecibimiento, textoRecibimiento, totalesRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
 import { textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
-import { totalesRecibimiento } from '@/lib/recibimiento-ruta';
 import { totalesRutas, rangoTotales, type PeriodoTotales } from '@/lib/totales-rutas';
 import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
