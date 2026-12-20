@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import { totalesRutas, rangoTotales } from './totales-rutas';
+import { totalesRecibimiento, textoRecibimiento, type Recibimiento } from './recibimiento-ruta';
+import type { Despacho } from './rutas-reparto';
+
+const rec: Recibimiento = {
+    comisionPct: 20, efectivoEntregado: 30300,
+    lineas: [
+        { productoId: 'a', nombre: 'Pan 500', llevo: 20, tiendas: 10, casa: 5, fiado: 0, regalo: 1, devuelto: 3, danado: 1, precioMayor: 400, precioPublico: 500, costo: 200 },
+        { productoId: 'b', nombre: 'Mantequilla x7', llevo: 10, tiendas: 6, casa: 2, fiado: 0, regalo: 0, devuelto: 2, danado: 0, precioMayor: 2800, precioPublico: 3500, costo: 1500 },
+    ],
+};
+const desp = (id: string, fecha: string, estado: Despacho['estado'], conRec = true): Despacho => ({
+    id, fecha, vendedor: 'V', rutaNombre: 'Ruta Norte', estado, stockSalidaAplicado: true,
+    carga: [
+        { productoId: 'a', nombre: 'Pan 500', cantidad: 20, precioUnit: 400, costoUnit: 200, precioPublico: 500 },
+        { productoId: 'b', nombre: 'Mantequilla x7', cantidad: 10, precioUnit: 2800, costoUnit: 1500, precioPublico: 3500 },
+    ],
+    paradas: [], regreso: [], actualizadoEn: 1,
+    ...(conRec ? { recibimiento: rec, efectivoRecibido: 30300 } : {}),
+} as unknown as Despacho);
+
+describe('totales de rutas', () => {
+    it('unidades del recibimiento separan regalo, devuelto y dañado', () => {
+        const t = totalesRecibimiento(rec);
+        expect(t.unidades).toEqual({ llevo: 30, tiendas: 16, casa: 7, fiado: 0, regalo: 1, devuelto: 5, danado: 1, vendidas: 23 });
+        expect(t.cuadre.ventaTiendas).toBe(20800);
+        expect(t.cuadre.ventaCasa).toBe(9500);
+        expect(t.entregado).toBe(30300);
+    });
+    it('suma solo liquidadas del período y cuenta las que van en ruta', () => {
+        const lista = [desp('1', '2026-12-20', 'liquidado'), desp('2', '2026-12-20', 'en_ruta', false), desp('3', '2026-11-01', 'liquidado')];
+        const t = totalesRutas(lista, '2026-12-20', '2026-12-20');
+        expect(t.rutas).toBe(1);
+        expect(t.enCurso).toBe(1);
+        expect(t.venta).toBe(30300);
+        expect(t.tiendas).toBe(20800);
+        expect(t.casa).toBe(9500);
+        expect(t.entregado).toBe(30300);
+        expect(t.debiaEntregar).toBe(30300);
+        expect(t.vendedores).toBe(6060);
+        expect(t.regalado).toBe(400);
+        expect(totalesRutas(lista, '0000-00-00', '9999-99-99').rutas).toBe(2);
+    });
+    it('rangos de período', () => {
+        expect(rangoTotales('hoy', '2026-12-20')).toEqual({ desde: '2026-12-20', hasta: '2026-12-20' });
+        expect(rangoTotales('semana', '2026-12-20')).toEqual({ desde: '2026-12-14', hasta: '2026-12-20' });
+        expect(rangoTotales('mes', '2026-12-20')).toEqual({ desde: '2026-12-01', hasta: '2026-12-31' });
+    });
+    it('el texto no repite "Ruta"', () => {
+        expect(textoRecibimiento(desp('1', '2026-12-20', 'liquidado'), v => `$${v}`)).toMatch(/^🚚 Ruta Norte ·/);
+    });
+});

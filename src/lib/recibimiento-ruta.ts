@@ -177,7 +177,7 @@ export function despachoDesdeRecibimiento(d: Despacho): Despacho {
 export function textoRecibimiento(d: Despacho, fmt: (n: number) => string): string {
     if (!d.recibimiento) return '';
     const c = cuadrarRecibimiento(d.recibimiento);
-    let t = `🚚 Ruta ${d.rutaNombre} · ${d.vendedor} · ${d.fecha}\n`;
+    let t = `🚚 ${/^\s*ruta\b/i.test(d.rutaNombre || '') ? d.rutaNombre.trim() : `Ruta ${d.rutaNombre}`} · ${d.vendedor} · ${d.fecha}\n`;
     for (const f of c.filas) {
         t += `• ${f.nombre}: llevó ${f.llevo}, tiendas ${f.tiendas}, casa ${f.casa}`;
         if (f.fiado) t += `, fiado ${f.fiado}`;
@@ -223,4 +223,30 @@ export function cajaRutasAbierta<T extends CajaAbiertaRef>(cajas: T[], ahora: Da
 export function motivoIngresoRuta(d: Pick<Despacho, 'rutaNombre' | 'vendedor' | 'fecha'>): string {
     const ruta = /^\s*ruta\b/i.test(d.rutaNombre || '') ? d.rutaNombre.trim() : `Ruta ${d.rutaNombre}`;
     return `${ruta} · ${d.vendedor} · ${d.fecha}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Totales del recibimiento en unidades y plata (2026-12-20, Gonzalo: "los valores totales")
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface TotalesRecibimiento {
+    unidades: { llevo: number; tiendas: number; casa: number; fiado: number; regalo: number; devuelto: number; danado: number; vendidas: number };
+    valorLlevado: number;   // lo que llevó, a precio por mayor
+    cuadre: CuadreRecibimiento;
+    entregado: number | null;
+}
+
+export function totalesRecibimiento(rec: Recibimiento): TotalesRecibimiento {
+    const u = { llevo: 0, tiendas: 0, casa: 0, fiado: 0, regalo: 0, devuelto: 0, danado: 0, vendidas: 0 };
+    let valorLlevado = 0;
+    for (const l of rec.lineas) {
+        u.llevo += num(l.llevo); u.tiendas += num(l.tiendas); u.casa += num(l.casa); u.fiado += num(l.fiado);
+        u.regalo += num(l.regalo); u.devuelto += num(l.devuelto); u.danado += num(l.danado);
+        valorLlevado += num(l.llevo) * num(l.precioMayor);
+    }
+    u.vendidas = u.tiendas + u.casa + u.fiado;
+    return {
+        unidades: u, valorLlevado: r2(valorLlevado), cuadre: cuadrarRecibimiento(rec),
+        entregado: rec.efectivoEntregado === undefined ? null : r2(num(rec.efectivoEntregado)),
+    };
 }
