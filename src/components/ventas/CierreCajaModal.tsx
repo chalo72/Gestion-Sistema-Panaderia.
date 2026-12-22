@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { CajaSesion, Mesa, PedidoActivo } from '@/types';
 import { InputPesos } from '@/components/ui/input-pesos';
+import { diaDeLaCaja, hoyLocal } from '@/lib/fecha-local';
 
 const BILLETES_CIERRE = [
     { valor: 100000, label: '$100.000', color: 'bg-purple-100 border-purple-200 text-purple-700' },
@@ -153,6 +154,16 @@ export function CierreCajaModal({ isOpen, onClose, onCerrar, cajaActiva, formatC
                                 </div>
                             </div>
                         </div>
+
+                        {/* Caja que se abrió otro día: se cuenta como venta de ese día (2026-12-21) */}
+                        {cajaActiva && diaDeLaCaja(cajaActiva) && diaDeLaCaja(cajaActiva) < hoyLocal() && (
+                            <div className="mt-4 rounded-xl border border-amber-300/40 bg-amber-400/15 px-3 py-2">
+                                <p className="text-[11px] font-black text-amber-200 leading-snug">
+                                    Esta caja se abrió el {new Date(diaDeLaCaja(cajaActiva) + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}.
+                                    Se guarda como venta de ese día, aunque la cierre hoy.
+                                </p>
+                            </div>
+                        )}
 
                         {/* KPIs rápidos en header */}
                         <div className="grid grid-cols-1 gap-3 mt-5">

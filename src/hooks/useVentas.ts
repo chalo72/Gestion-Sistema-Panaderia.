@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { procesarCuadreTurno, vigilarMovimientoCaja } from '@/lib/security-agent';
 import { upsertCajaEnVentaDiaria } from '@/lib/finanzas-personales';
 import { idBase, unidadesQueDescuenta } from '@/lib/venta-paquete';
-import { hoyLocalYMD } from '@/lib/fecha-local';
+import { hoyLocalYMD, diaDeLaCaja } from '@/lib/fecha-local';
 
 const _supaDB = new SupabaseDatabase();
 
@@ -221,7 +221,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     // para no tener que anotarlo dos veces en pantallas distintas.
     if (hayVentaManual) {
       try {
-        const fechaHoy = hoyLocalYMD(); // día local, no UTC (desde las 7 p. m. UTC ya es "mañana")
+        const fechaHoy = diaDeLaCaja(target) || hoyLocalYMD(); // el día en que se abrió la caja (si se cierra al otro día, sigue siendo de ese día)
         upsertCajaEnVentaDiaria(fechaHoy, sesion.cajaNombre || 'Caja', ventasManual as number);
       } catch (e) {
         console.warn('[Caja] No se pudo sincronizar con Ventas del Día:', e);
