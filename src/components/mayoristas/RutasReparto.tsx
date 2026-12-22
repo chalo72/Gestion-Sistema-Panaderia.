@@ -9,7 +9,7 @@ import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } fr
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
 import { despachoDesdeRecibimiento, textoRecibimiento, totalesRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
 import { textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
-import { totalesRutas, rangoTotales, type PeriodoTotales } from '@/lib/totales-rutas';
+import { totalesRutas, rangoTotales, plataEntregada, type PeriodoTotales } from '@/lib/totales-rutas';
 import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
@@ -429,7 +429,13 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                         <p className="text-[11px] text-slate-400 font-bold mt-1">
                             Cargó {r.totalCargado} · dejó {r.totalDejado} · recogió {r.totalRecogido} · {r.tiendasVisitadas}/{r.tiendasTotal} tiendas
                             {d.estado === 'liquidado' && r.faltanteUnidades > 0 && <span className="text-rose-600"> · faltan {r.faltanteUnidades}</span>}
+                            {!d.recibimiento && plataEntregada(d) !== null && <span className="block text-slate-600 dark:text-slate-400">Entregó {formatCurrency(plataEntregada(d) ?? 0)}</span>}
                         </p>
+                        )}
+                        {d.estado === 'liquidado' && r.ventaTotal <= 0 && (plataEntregada(d) ?? 0) > 0 && (
+                            <p className="text-[11px] text-amber-800 dark:text-amber-300 font-black mt-0.5">
+                                Falta anotar el pan que vendió. Solo se sabe la plata que entregó.
+                            </p>
                         )}
                         {r.ventasCasaCount > 0 && (
                             <p className="text-[11px] text-emerald-700 font-bold mt-0.5">
@@ -438,8 +444,13 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                         )}
                     </button>
                     <div className="text-right">
-                        <p className="text-sm font-black text-slate-800 dark:text-slate-100">{formatCurrency(r.ventaTotal)}</p>
-                        <p className="text-[10px] text-slate-500 font-bold uppercase">venta total</p>
+                        {r.ventaTotal <= 0 && (plataEntregada(d) ?? 0) > 0 ? (<>
+                            <p className="text-sm font-black text-slate-800 dark:text-slate-100">{formatCurrency(plataEntregada(d) ?? 0)}</p>
+                            <p className="text-[10px] text-amber-700 dark:text-amber-300 font-bold uppercase">entregó · sin detalle</p>
+                        </>) : (<>
+                            <p className="text-sm font-black text-slate-800 dark:text-slate-100">{formatCurrency(r.ventaTotal)}</p>
+                            <p className="text-[10px] text-slate-500 font-bold uppercase">venta total</p>
+                        </>)}
                     </div>
                     <button onClick={() => onEliminar(d.id)} className="p-2 rounded-lg text-slate-300 hover:text-rose-500" title="Eliminar">
                         <Trash2 className="w-4 h-4" />
@@ -2069,7 +2080,7 @@ function BarraTotalesRutas({ despachos, formatCurrency }: { despachos: Despacho[
         const { desde, hasta } = rangoTotales(periodo, fechaLocal());
         return totalesRutas(despachos, desde, hasta);
     }, [despachos, periodo]);
-    const dif = t.entregado - t.debiaEntregar;
+    const dif = t.entregado - t.debiaEntregar; // las rutas sin detalle no entran en esta cuenta
     return (
         <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2083,7 +2094,7 @@ function BarraTotalesRutas({ despachos, formatCurrency }: { despachos: Despacho[
                     ))}
                 </div>
             </div>
-            {t.rutas === 0 ? (
+            {t.rutas === 0 && t.sinDetalle === 0 ? (
                 <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No hay rutas cerradas en este período.{t.enCurso > 0 ? ` ${t.enCurso} siguen en ruta.` : ''}</p>
             ) : (<>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -2091,11 +2102,16 @@ function BarraTotalesRutas({ despachos, formatCurrency }: { despachos: Despacho[
                     <Cifra l="Tiendas" v={formatCurrency(t.tiendas)} />
                     <Cifra l="Casa en casa" v={formatCurrency(t.casa)} />
                     <Cifra l="Fiado" v={formatCurrency(t.fiado)} tono={t.fiado > 0 ? 'mal' : 'neutro'} />
-                    <Cifra l="Plata entregada" v={formatCurrency(t.entregado)} />
+                    <Cifra l="Plata entregada" v={formatCurrency(t.entregado + t.entregadoSinDetalle)} />
                     <Cifra l={dif < 0 ? 'Faltó plata' : dif > 0 ? 'Sobró plata' : 'Entregaron justo'} v={formatCurrency(Math.abs(dif))} tono={dif < 0 ? 'mal' : 'bien'} />
                     <Cifra l="Vendedores (comisión)" v={formatCurrency(t.vendedores)} />
                     <Cifra l="Ganancia panadería" v={formatCurrency(t.utilidad)} tono={t.utilidad >= 0 ? 'bien' : 'mal'} />
                 </div>
+                {t.sinDetalle > 0 && (
+                    <p className="text-[11px] font-black text-amber-800 dark:text-amber-300">
+                        {t.sinDetalle} ruta{t.sinDetalle === 1 ? '' : 's'} sin pan vendido anotado: entregaron {formatCurrency(t.entregadoSinDetalle)} y no se suman a la venta ni a la ganancia. Abra la ruta y anote el conteo.
+                    </p>
+                )}
                 <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                     Ganancia = venta − costo del pan ({formatCurrency(t.costoPan)}) − vendedores{t.gasolina > 0 ? ` − gasolina (${formatCurrency(t.gasolina)})` : ''}.
                     {t.regalado > 0 ? ` Regalado: ${formatCurrency(t.regalado)}.` : ''}{t.enCurso > 0 ? ` ${t.enCurso} ruta${t.enCurso === 1 ? '' : 's'} en curso (no suman todavía).` : ''}
