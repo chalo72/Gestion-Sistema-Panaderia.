@@ -21,6 +21,14 @@ export interface TotalesRutas {
     gasolina: number;
     costoPan: number;
     utilidad: number;
+    sinDetalle: number;            // rutas cerradas con plata entregada pero sin pan vendido anotado
+    entregadoSinDetalle: number;   // plata de esas rutas (no se compara contra lo que debía entregar)
+}
+
+/** Plata que entregó el vendedor en un despacho (recibimiento o conteo viejo), o null si no se anotó. */
+export function plataEntregada(d: Despacho): number | null {
+    const v = d.recibimiento?.efectivoEntregado ?? d.efectivoRecibido;
+    return v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v);
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -40,12 +48,19 @@ export function totalesRutas(despachos: Despacho[], desde: string, hasta: string
     const t: TotalesRutas = {
         rutas: 0, enCurso: 0, venta: 0, tiendas: 0, casa: 0, fiado: 0, regalado: 0,
         entregado: 0, debiaEntregar: 0, vendedores: 0, gasolina: 0, costoPan: 0, utilidad: 0,
+        sinDetalle: 0, entregadoSinDetalle: 0,
     };
     for (const d of despachos) {
         if (!d.fecha || d.fecha < desde || d.fecha > hasta) continue;
         if (d.estado !== 'liquidado') { t.enCurso++; continue; }
-        t.rutas++;
         const r = resumenDespacho(d);
+        const entregadaRuta = plataEntregada(d) ?? 0;
+        if (r.ventaTotal <= 0 && entregadaRuta > 0) {
+            // No se contó el pan vendido: solo se sabe la plata. No se inventa venta ni ganancia.
+            t.sinDetalle++; t.entregadoSinDetalle += entregadaRuta;
+            continue;
+        }
+        t.rutas++;
         const u = utilidadRuta(r, d.comisionVendedorPct ?? COMISION_VENDEDOR_PCT, { gasolina: d.gasolina });
         t.venta += u.venta;
         t.vendedores += u.comisionVendedor;

@@ -67,3 +67,19 @@ describe('totales de rutas', () => {
         expect(textoRecibimiento(desp('1', '2026-12-20', 'liquidado'), v => `$${v}`)).toMatch(/^🚚 Ruta Norte ·/);
     });
 });
+
+describe('rutas con plata entregada pero sin pan vendido anotado', () => {
+    it('no suman venta ni ganancia, pero la plata entregada se ve aparte', () => {
+        const sinConteo = {
+            id: 's', fecha: '2026-12-19', vendedor: 'V', rutaNombre: 'Ruta Guineo', estado: 'liquidado', stockSalidaAplicado: true,
+            carga: [{ productoId: 'a', nombre: 'Pan', cantidad: 62, precioUnit: 400, costoUnit: 200, precioPublico: 500 }],
+            paradas: [], regreso: [], actualizadoEn: 1, efectivoRecibido: 133900,
+        } as unknown as Despacho;
+        const t = totalesRutas([sinConteo], '2026-12-19', '2026-12-19');
+        expect(t.sinDetalle).toBe(1);
+        expect(t.entregadoSinDetalle).toBe(133900);
+        expect(t.rutas).toBe(0);
+        expect(t.venta).toBe(0);
+        expect(t.utilidad).toBe(0);
+    });
+});
