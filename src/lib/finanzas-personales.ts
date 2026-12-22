@@ -284,6 +284,17 @@ export function upsertCajaEnVentaDiaria(fecha: string, cajaNombre: string, monto
 }
 
 /**
+ * Suma (o resta, si `delta` es negativo) al monto de UNA caja en "Ventas del Día", sin pisar lo que
+ * ya había: otro turno de la misma caja ese día, o un monto escrito a mano. Nunca baja de 0.
+ */
+export function ajustarCajaEnVentaDiaria(fecha: string, cajaNombre: string, delta: number): VentaDiaria {
+  const existente = getVentasDiarias().find(v => v.fecha === fecha);
+  const actual = Number(existente?.cajas?.[cajaNombre]) || 0;
+  const nuevo = Math.max(0, Math.round((actual + delta) * 100) / 100);
+  return upsertCajaEnVentaDiaria(fecha, cajaNombre, nuevo);
+}
+
+/**
  * Venta en efectivo que dejó una caja, sacada de su cuadre: plata con que cerró − con que abrió,
  * quitando lo que entró o salió por movimientos (préstamos, retiros, gastos). Se usa cuando un
  * administrador corrige el cuadre de una caja que se cerró sola y no tiene ventas anotadas.

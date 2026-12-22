@@ -32,7 +32,7 @@ import { HistorialCajasDia } from '@/components/caja/HistorialCajasDia';
 import { enviarReporteZWhatsApp } from '@/lib/whatsapp-reporting';
 import type { CajaSesion, Venta, Categoria, Producto, PrestamoEntreCajas } from '@/types';
 import { ymdLocal, hoyLocal, diaDeLaCaja } from '@/lib/fecha-local';
-import { upsertCajaEnVentaDiaria, ventaDesdeCuadre } from '@/lib/finanzas-personales';
+import { ajustarCajaEnVentaDiaria, ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { InputPesos } from '@/components/ui/input-pesos';
 
 const BILLETES = [
@@ -1100,24 +1100,36 @@ export function ControlCaja({
         try {
             // 2026-12-22 (pedido de Gonzalo): una caja que se cerró sola, sin ventas anotadas, queda con
             // la venta que sale del cuadre corregido y se anota en "Ventas del Día" del día de apertura.
+            // Si ya se había hecho así en una edición anterior, se recalcula (corregir 80.000 → 180.000).
+            // Se suma/resta la diferencia, así no se pisan otros turnos de la caja ni montos escritos a mano.
             let venta = 0;
-            if (sesionActualizada.estado === 'cerrada' && !(Number(sesionActualizada.totalVentas) > 0)) {
-                venta = ventaDesdeCuadre(sesionActualizada);
-                if (venta > 0) {
-                    Object.assign(sesionActualizada, { totalVentas: venta, totalVentasEfectivo: venta, ventasManualIngresadas: true });
+            let ventaPrevia = 0;
+            let anotarVenta = false;
+            if (sesionActualizada.estado === 'cerrada') {
+                const previaDelCuadre = ventaDesdeCuadre(cuadreModal.sesion);
+                const sinVentas = !(Number(cuadreModal.sesion.totalVentas) > 0);
+                const veniaDelCuadre = !!cuadreModal.sesion.ventasManualIngresadas && previaDelCuadre > 0
+                    && Math.abs((Number(cuadreModal.sesion.totalVentas) || 0) - previaDelCuadre) < 0.01;
+                if (sinVentas || veniaDelCuadre) {
+                    anotarVenta = true;
+                    ventaPrevia = veniaDelCuadre ? previaDelCuadre : 0;
+                    venta = ventaDesdeCuadre(sesionActualizada);
+                    if (venta > 0 || ventaPrevia > 0) {
+                        Object.assign(sesionActualizada, { totalVentas: venta, totalVentasEfectivo: venta, ventasManualIngresadas: venta > 0 });
+                    }
                 }
             }
             await db.updateSesionCaja(sesionActualizada as any);
             const { supabaseDB } = await import('@/lib/supabase-sync-bridge');
             supabaseDB.updateSesionCaja(sesionActualizada as any).catch(() => {});
 
-            if (venta > 0) {
-                try { upsertCajaEnVentaDiaria(diaDeLaCaja(sesionActualizada), sesionActualizada.cajaNombre || 'Caja', venta); }
+            if (anotarVenta && venta !== ventaPrevia) {
+                try { ajustarCajaEnVentaDiaria(diaDeLaCaja(sesionActualizada), sesionActualizada.cajaNombre || 'Caja', venta - ventaPrevia); }
                 catch (e) { console.warn('[Caja] No se pudo anotar en Ventas del Día:', e); }
             }
             setSesionesLocales(prev => prev.map(s => s.id === sesionActualizada.id ? sesionActualizada : s));
             window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
-            toast.success(venta > 0 ? `✅ Cuadre actualizado · venta de ${formatCurrency(venta)} anotada en Ventas del Día` : '✅ Cuadre de caja actualizado');
+            toast.success(anotarVenta && venta > 0 ? `✅ Cuadre actualizado · venta de ${formatCurrency(venta)} anotada en Ventas del Día` : '✅ Cuadre de caja actualizado');
             setCuadreModal(prev => ({ ...prev, isOpen: false, sesion: null }));
         } catch {
             toast.error('Error al guardar cambios del cuadre');

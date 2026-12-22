@@ -16,3 +16,26 @@ describe('ventaDesdeCuadre', () => {
         expect(ventaDesdeCuadre({})).toBe(0);
     });
 });
+
+describe('ajustarCajaEnVentaDiaria', () => {
+    const FECHA = '2026-12-20';
+    const guardar = () => {
+        const store: Record<string, string> = {};
+        (globalThis as any).localStorage = {
+            getItem: (k: string) => (k in store ? store[k] : null),
+            setItem: (k: string, v: string) => { store[k] = v; },
+            removeItem: (k: string) => { delete store[k]; },
+        };
+    };
+    it('suma sobre otro turno de la misma caja sin pisarlo, y una segunda corrección ajusta la diferencia', async () => {
+        guardar();
+        const { upsertCajaEnVentaDiaria, ajustarCajaEnVentaDiaria, getVentasDiarias } = await import('./finanzas-personales');
+        upsertCajaEnVentaDiaria(FECHA, 'Caja Principal', 300000);          // turno mañana ya anotado
+        ajustarCajaEnVentaDiaria(FECHA, 'Caja Principal', 80000);          // turno tarde corregido a 80.000
+        expect(getVentasDiarias().find(v => v.fecha === FECHA)?.cajas?.['Caja Principal']).toBe(380000);
+        ajustarCajaEnVentaDiaria(FECHA, 'Caja Principal', 180000 - 80000); // se corrige a 180.000
+        expect(getVentasDiarias().find(v => v.fecha === FECHA)?.cajas?.['Caja Principal']).toBe(480000);
+        ajustarCajaEnVentaDiaria(FECHA, 'Caja Principal', -999999);        // nunca queda negativo
+        expect(getVentasDiarias().find(v => v.fecha === FECHA)?.cajas?.['Caja Principal']).toBe(0);
+    });
+});
