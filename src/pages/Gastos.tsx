@@ -19,12 +19,6 @@ import { db } from '@/lib/database';
 // Lo que la vendedora declara al cerrar su caja (montoCierre − base) entra al Libro
 // de Caja como ingreso de solo lectura. Antes el Libro solo veía ingresos manuales.
 const PREFIJO_CUADRE = 'cuadre-';
-const fechaLocalYMD = (iso: string) => {
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return (iso || '').slice(0, 10);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 function cuadresComoIngresos(sesiones: CajaSesion[]): (Gasto & { esIngreso: true })[] {
     return sesiones
         .filter(s => s.estado === 'cerrada' && !(s as any).deletedAt)
@@ -36,14 +30,14 @@ function cuadresComoIngresos(sesiones: CajaSesion[]): (Gasto & { esIngreso: true
                 descripcion: `Cuadre de caja: ${s.cajaNombre || 'Caja'}${s.turno ? ` (${s.turno})` : ''}${quien}`,
                 monto,
                 categoria: 'Venta' as GastoCategoria,
-                fecha: fechaLocalYMD(s.fechaCierre || s.fechaApertura),
+                fecha: diaDeLaCaja(s), // el día en que se abrió la caja, aunque se cierre al otro día
                 metodoPago: 'efectivo' as MetodoPago,
                 esIngreso: true as const,
             } as Gasto & { esIngreso: true };
         })
         .filter(i => i.monto > 0);
 }
-import { hoyLocal } from '@/lib/fecha-local';
+import { hoyLocal, diaDeLaCaja } from '@/lib/fecha-local';
 
 // ── Ingresos virtuales para el libro de caja ────────────────────────────────
 // Los ingresos se persisten en localStorage para no alterar el tipo Gasto en DB

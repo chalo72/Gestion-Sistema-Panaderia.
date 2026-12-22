@@ -31,7 +31,7 @@ import { ReporteZ } from '@/components/ventas/ReporteZ';
 import { HistorialCajasDia } from '@/components/caja/HistorialCajasDia';
 import { enviarReporteZWhatsApp } from '@/lib/whatsapp-reporting';
 import type { CajaSesion, Venta, Categoria, Producto, PrestamoEntreCajas } from '@/types';
-import { ymdLocal, hoyLocal } from '@/lib/fecha-local';
+import { ymdLocal, hoyLocal, diaDeLaCaja } from '@/lib/fecha-local';
 import { InputPesos } from '@/components/ui/input-pesos';
 
 const BILLETES = [
@@ -149,6 +149,15 @@ function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency 
                 </div>
 
                 <div className="p-6 space-y-5">
+                    {/* Caja que se abrió otro día: se cuenta como venta de ese día (2026-12-21) */}
+                    {diaDeLaCaja(caja) && diaDeLaCaja(caja) < hoyLocal() && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">
+                            <p className="text-xs font-black text-amber-900 dark:text-amber-200 leading-snug">
+                                Esta caja se abrió el {new Date(diaDeLaCaja(caja) + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}.
+                                Se guarda como venta de ese día, aunque la cierre hoy.
+                            </p>
+                        </div>
+                    )}
 
                     {/* ── KPIs del sistema ── */}
                     <div className="grid grid-cols-3 gap-3">

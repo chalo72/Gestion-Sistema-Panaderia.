@@ -30,3 +30,12 @@ describe('sesiones_caja: el cierre siempre gana', () => {
     expect(r.estado).toBe('abierta');
   });
 });
+
+describe('día de la caja (2026-12-21)', () => {
+    it('una caja abierta el sábado y cerrada el domingo sigue siendo del sábado', async () => {
+        const { diaDeLaCaja } = await import('./fecha-local');
+        expect(diaDeLaCaja({ fechaApertura: '2026-12-20T13:00:00-05:00', fechaCierre: '2026-12-21T09:00:00-05:00' })).toBe('2026-12-20');
+        expect(diaDeLaCaja({ fechaApertura: '', fechaCierre: '2026-12-21T09:00:00-05:00' })).toBe('2026-12-21');
+        expect(diaDeLaCaja(undefined)).toBe('');
+    });
+});

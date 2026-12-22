@@ -16,6 +16,16 @@ export function ymdLocal(x: Date | string | number | null | undefined): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Día al que pertenece una caja: el día en que se ABRIÓ, que es cuando se vendió.
+ * Si una caja se abrió el sábado y se cerró el domingo (se olvidó o no se pudo cerrar),
+ * sigue siendo del sábado. La hora real del cierre se guarda aparte en fechaCierre.
+ */
+export function diaDeLaCaja(s: { fechaApertura?: string | null; fechaCierre?: string | null } | null | undefined): string {
+    if (!s) return '';
+    return ymdLocal(s.fechaApertura) || ymdLocal(s.fechaCierre);
+}
+
 /** Hoy (fecha local YYYY-MM-DD). */
 export const hoyLocal = (): string => ymdLocal(new Date());
 

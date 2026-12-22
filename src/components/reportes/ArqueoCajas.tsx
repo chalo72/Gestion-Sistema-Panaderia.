@@ -17,7 +17,7 @@ import {
     Cell
 } from 'recharts';
 import { cn } from '@/lib/utils';
-import { ymdLocalDeISO } from '@/lib/fecha-local';
+import { diaDeLaCaja } from '@/lib/fecha-local';
 import { HistorialCajasDia } from '@/components/caja/HistorialCajasDia';
 
 interface ArqueoCajasProps {
@@ -131,14 +131,14 @@ export function ArqueoCajas({ ventasDiarias, sesionesCaja = [] }: ArqueoCajasPro
      * Referencia de Control de Caja real para el mismo rango — solo lectura,
      * no modifica ni fusiona nada. Mismo criterio ya usado en Gestión de
      * Control de Datos (cajaRealDelDia): estado === 'cerrada', fecha =
-     * fechaCierre || fechaApertura.
+     * día de apertura de la caja (diaDeLaCaja), igual que el Libro de Caja.
      * También detecta días ya pasados del rango sin ningún registro
      * (ni manual ni caja real) — posibles turnos sin cerrar/reportar.
      */
     const datosCajaReal = useMemo(() => {
         const cerradas = (sesionesCaja || []).filter((s: any) => {
             if (s.estado !== 'cerrada') return false;
-            const fechaSesion = ymdLocalDeISO(s.fechaCierre || s.fechaApertura);
+            const fechaSesion = diaDeLaCaja(s);
             return fechaSesion >= fechaInicio && fechaSesion <= fechaFin;
         });
         const totalEfectivo = cerradas.reduce((s: number, c: any) => s + (Number(c.totalVentasEfectivo ?? c.totalVentas) || 0), 0);
@@ -147,7 +147,7 @@ export function ArqueoCajas({ ventasDiarias, sesionesCaja = [] }: ArqueoCajasPro
         const fechasConManual = new Set(
             ventasDiarias.filter(v => v.fecha >= fechaInicio && v.fecha <= fechaFin).map(v => v.fecha)
         );
-        const fechasConCajaReal = new Set(cerradas.map((c: any) => ymdLocalDeISO(c.fechaCierre || c.fechaApertura)));
+        const fechasConCajaReal = new Set(cerradas.map((c: any) => diaDeLaCaja(c)));
 
         const diasFaltantes: string[] = [];
         const hoy = new Date();
