@@ -9,7 +9,7 @@ import { cargarTiendas, cargarTiendasLocal, guardarTienda, type DatosTienda } fr
 import RecibimientoRuta from '@/components/mayoristas/RecibimientoRuta';
 import { despachoDesdeRecibimiento, textoRecibimiento, totalesRecibimiento, cajaRutasAbierta, motivoIngresoRuta, type CajaAbiertaRef } from '@/lib/recibimiento-ruta';
 import { textoEmpaque, type DatosProductoDespacho } from '@/lib/producto-despacho';
-import { totalesRutas, rangoTotales, plataEntregada, type PeriodoTotales } from '@/lib/totales-rutas';
+import { totalesRutas, rangoTotales, plataEntregada, moverAncla, etiquetaPeriodo, type PeriodoTotales } from '@/lib/totales-rutas';
 import { IngresoCajaRuta } from '@/components/mayoristas/RecibimientoRuta';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
@@ -401,8 +401,12 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
     onNuevo: () => void; onAbrir: (id: string) => void; onEliminar: (id: string) => void;
 }) {
     const ordenados = [...despachos].sort((a, b) => (b.fecha + (b.horaSalida || '')).localeCompare(a.fecha + (a.horaSalida || '')));
+    const [periodo, setPeriodo] = useState<PeriodoTotales>('semana');
+    const [ancla, setAncla] = useState(() => fechaLocal());
+    const { desde, hasta } = useMemo(() => rangoTotales(periodo, ancla), [periodo, ancla]);
     const activos = ordenados.filter(d => d.estado !== 'liquidado');
-    const hechos = ordenados.filter(d => d.estado === 'liquidado').slice(0, 30);
+    const todosHechos = ordenados.filter(d => d.estado === 'liquidado');
+    const hechos = todosHechos.filter(d => d.fecha >= desde && d.fecha <= hasta).slice(0, periodo === 'todo' ? 30 : 200);
     const fila = (d: Despacho) => {
         const r = resumenDespacho(d);
         return (
@@ -470,11 +474,17 @@ function SeccionDespachos({ despachos, formatCurrency, onNuevo, onAbrir, onElimi
                     <Plus className="w-4 h-4" /> Nuevo despacho
                 </Button>
             </div>
-            {ordenados.length > 0 && <BarraTotalesRutas despachos={despachos} formatCurrency={formatCurrency} />}
+            {ordenados.length > 0 && (
+                <FiltroPeriodoRutas periodo={periodo} ancla={ancla} onPeriodo={setPeriodo} onAncla={setAncla} />
+            )}
+            {ordenados.length > 0 && <BarraTotalesRutas despachos={despachos} formatCurrency={formatCurrency} desde={desde} hasta={hasta} />}
             {activos.length > 0 && <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">En curso</p>}
             {activos.map(fila)}
-            {hechos.length > 0 && <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 pt-2">Liquidados</p>}
+            {hechos.length > 0 && <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 pt-2">Liquidados · {etiquetaPeriodo(periodo, ancla)}</p>}
             {hechos.map(fila)}
+            {hechos.length === 0 && todosHechos.length > 0 && (
+                <p className="text-sm font-bold text-slate-600 dark:text-slate-400 pt-2">No hay rutas liquidadas en {etiquetaPeriodo(periodo, ancla)}. Cambie el día o el período arriba.</p>
+            )}
             {ordenados.length === 0 && (
                 <Card className="rounded-2xl border-dashed"><CardContent className="p-10 text-center text-slate-400">
                     <Truck className="w-10 h-10 mx-auto mb-3 opacity-40" />
@@ -2070,29 +2080,48 @@ function TotalesRecibimiento({ d, formatCurrency }: { d: Despacho; formatCurrenc
 }
 
 const PERIODOS: { id: PeriodoTotales; label: string }[] = [
-    { id: 'hoy', label: 'Hoy' }, { id: 'semana', label: 'Esta semana' }, { id: 'mes', label: 'Este mes' }, { id: 'todo', label: 'Todo' },
+    { id: 'dia', label: 'Día' }, { id: 'semana', label: 'Semana' }, { id: 'mes', label: 'Mes' }, { id: 'todo', label: 'Todo' },
 ];
 
-/** Totales de todas las rutas cerradas en el período. */
-function BarraTotalesRutas({ despachos, formatCurrency }: { despachos: Despacho[]; formatCurrency: (v: number) => string }) {
-    const [periodo, setPeriodo] = useState<PeriodoTotales>('semana');
-    const t = useMemo(() => {
-        const { desde, hasta } = rangoTotales(periodo, fechaLocal());
-        return totalesRutas(despachos, desde, hasta);
-    }, [despachos, periodo]);
+/** Botones Día / Semana / Mes / Todo, con flechas para ir al anterior o al siguiente y un calendario para elegir el día. */
+function FiltroPeriodoRutas({ periodo, ancla, onPeriodo, onAncla }: {
+    periodo: PeriodoTotales; ancla: string; onPeriodo: (p: PeriodoTotales) => void; onAncla: (f: string) => void;
+}) {
+    return (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 space-y-2">
+            <div className="flex gap-1 flex-wrap" role="group" aria-label="Ver rutas por">
+                {PERIODOS.map(p => (
+                    <button key={p.id} type="button" onClick={() => onPeriodo(p.id)}
+                        className={cn('h-9 px-3 rounded-lg text-xs font-black border', periodo === p.id
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100')}>{p.label}</button>
+                ))}
+            </div>
+            {periodo !== 'todo' && (
+                <div className="flex items-center gap-1.5">
+                    <button type="button" aria-label="Anterior" onClick={() => onAncla(moverAncla(periodo, ancla, -1))}
+                        className="h-9 w-9 rounded-lg border border-slate-300 dark:border-slate-600 font-black text-slate-800 dark:text-slate-100">‹</button>
+                    <p className="flex-1 text-center text-sm font-black text-slate-950 dark:text-white first-letter:uppercase">{etiquetaPeriodo(periodo, ancla)}</p>
+                    <button type="button" aria-label="Siguiente" onClick={() => onAncla(moverAncla(periodo, ancla, 1))}
+                        className="h-9 w-9 rounded-lg border border-slate-300 dark:border-slate-600 font-black text-slate-800 dark:text-slate-100">›</button>
+                    <input type="date" aria-label="Elegir fecha" value={ancla} onChange={e => e.target.value && onAncla(e.target.value)}
+                        className="h-9 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 text-xs font-bold text-slate-900 dark:text-slate-100" />
+                    <button type="button" onClick={() => onAncla(fechaLocal())}
+                        className="h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-black text-slate-800 dark:text-slate-100">Hoy</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Totales de todas las rutas cerradas entre dos fechas. */
+function BarraTotalesRutas({ despachos, formatCurrency, desde, hasta }: { despachos: Despacho[]; formatCurrency: (v: number) => string; desde: string; hasta: string }) {
+    const t = useMemo(() => totalesRutas(despachos, desde, hasta), [despachos, desde, hasta]);
     const dif = t.entregado - t.debiaEntregar; // las rutas sin detalle no entran en esta cuenta
     return (
         <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-sm font-black text-slate-950 dark:text-white flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-indigo-600" /> Totales de las rutas</p>
-                <div className="flex gap-1 flex-wrap" role="group" aria-label="Período de los totales">
-                    {PERIODOS.map(p => (
-                        <button key={p.id} type="button" onClick={() => setPeriodo(p.id)}
-                            className={cn('h-8 px-2.5 rounded-lg text-xs font-black border', periodo === p.id
-                                ? 'bg-indigo-600 border-indigo-600 text-white'
-                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100')}>{p.label}</button>
-                    ))}
-                </div>
             </div>
             {t.rutas === 0 && t.sinDetalle === 0 ? (
                 <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No hay rutas cerradas en este período.{t.enCurso > 0 ? ` ${t.enCurso} siguen en ruta.` : ''}</p>
