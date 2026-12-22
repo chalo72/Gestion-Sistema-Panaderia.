@@ -283,6 +283,34 @@ export function upsertCajaEnVentaDiaria(fecha: string, cajaNombre: string, monto
   });
 }
 
+/**
+ * Suma (o resta, si `delta` es negativo) al monto de UNA caja en "Ventas del Día", sin pisar lo que
+ * ya había: otro turno de la misma caja ese día, o un monto escrito a mano. Nunca baja de 0.
+ */
+export function ajustarCajaEnVentaDiaria(fecha: string, cajaNombre: string, delta: number): VentaDiaria {
+  const existente = getVentasDiarias().find(v => v.fecha === fecha);
+  const actual = Number(existente?.cajas?.[cajaNombre]) || 0;
+  const nuevo = Math.max(0, Math.round((actual + delta) * 100) / 100);
+  return upsertCajaEnVentaDiaria(fecha, cajaNombre, nuevo);
+}
+
+/**
+ * Venta en efectivo que dejó una caja, sacada de su cuadre: plata con que cerró − con que abrió,
+ * quitando lo que entró o salió por movimientos (préstamos, retiros, gastos). Se usa cuando un
+ * administrador corrige el cuadre de una caja que se cerró sola y no tiene ventas anotadas.
+ */
+export function ventaDesdeCuadre(s: {
+  montoApertura?: number; montoCierre?: number;
+  movimientos?: { tipo?: string; monto?: number }[];
+}): number {
+  const num = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  const movs = s.movimientos || [];
+  const entradas = movs.filter(m => m.tipo === 'entrada').reduce((a, m) => a + num(m.monto), 0);
+  const salidas = movs.filter(m => m.tipo === 'salida').reduce((a, m) => a + num(m.monto), 0);
+  const venta = num(s.montoCierre) - num(s.montoApertura) - entradas + salidas;
+  return venta > 0 ? Math.round(venta * 100) / 100 : 0;
+}
+
 // ── Proyección de Quincena ────────────────────────────────────
 
 /** Fecha local YYYY-MM-DD (evita el desfase UTC de toISOString en Colombia). */
