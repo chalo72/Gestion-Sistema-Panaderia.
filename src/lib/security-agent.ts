@@ -4,6 +4,7 @@
  */
 
 import { generateUUID } from '@/lib/safe-utils';
+import { marcarMomento } from '@/lib/oido/oido-dispositivo';
 import { subirEventoSeguridad, bajarEventosSeguridad, marcarLeidaNube, reintentarColaSeguridad } from '@/lib/seguridad-nube';
 import type { AlertaSeguridad, CuadreTurno, ConfigSeguridad, NivelAlerta, TipoAlerta, ExpedienteDeudor, IncidenteVendedor, LogActividad } from '@/types';
 
@@ -255,6 +256,9 @@ export function procesarCuadreTurno(params: {
     cuadre.alertaGenerada = true;
   }
 
+  // Oído: clip de audio alrededor del cierre (lo que se dijo al contar y cuadrar)
+  try { marcarMomento('cierre_caja', cuadre.id, { antesSeg: 15, despuesSeg: 15 }); } catch { /* el oído nunca frena un cierre */ }
+
   const cuadres = getCuadres();
   saveCuadres([cuadre, ...cuadres]);
   subirEventoSeguridad({
@@ -288,6 +292,11 @@ export function vigilarMovimientoCaja(params: {
     params.tipo === 'salida' ? 'retiro_caja' : 'entrada_caja',
     `${params.tipo === 'salida' ? 'Retiro' : 'Entrada'} de ${montoTxt}${motivo ? ` — ${motivo}` : ' — SIN MOTIVO'}`
   );
+
+  if (params.tipo === 'salida') {
+    // Oído: clip de audio alrededor del retiro, para oír qué se dijo al sacar la plata
+    try { marcarMomento('retiro', undefined, { antesSeg: 10, despuesSeg: 10 }); } catch { /* el oído nunca frena un retiro */ }
+  }
 
   if (!config.activado || params.tipo !== 'salida') return;
   const umbral = config.alertaRetiroDesde ?? CONFIG_SEGURIDAD_DEFAULT.alertaRetiroDesde ?? 30000;

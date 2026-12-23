@@ -16,6 +16,7 @@ import type {
 } from '@/types';
 import { toast } from 'sonner';
 import { procesarCuadreTurno, vigilarMovimientoCaja } from '@/lib/security-agent';
+import { marcarMomento } from '@/lib/oido/oido-dispositivo';
 import { upsertCajaEnVentaDiaria } from '@/lib/finanzas-personales';
 import { idBase, unidadesQueDescuenta } from '@/lib/venta-paquete';
 import { hoyLocalYMD, diaDeLaCaja } from '@/lib/fecha-local';
@@ -327,6 +328,8 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     await db.addVenta(venta as any);
     _supaDB.addVenta(venta as any).catch(avisarFalloNube('subir venta'));
     setVentas(prev => [venta, ...prev]);
+    // Oído: clip de audio alrededor de la venta (solo si este equipo lo tiene encendido y hay sonido)
+    try { marcarMomento('venta', venta.id, { antesSeg: 6, despuesSeg: 4, soloConSonido: true }); } catch { /* el oído nunca frena una venta */ }
 
     // 2. Descontar del inventario
     for (const item of venta.items) {

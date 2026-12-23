@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { AnilloAudio, floatAInt16, nivelDb, haySonido, pcmAWav } from './anillo-audio';
+import { AnilloAudio, floatAInt16, nivelDb, haySonido, pcmAWav, bajarMuestreo } from './anillo-audio';
+
+describe('bajarMuestreo', () => {
+    it('48000 → 16000 deja un tercio de las muestras, promediadas', () => {
+        const f = Float32Array.from([0.3, 0.3, 0.3, 0.6, 0.6, 0.6]);
+        const r = bajarMuestreo(f, 48000, 16000);
+        expect(r.length).toBe(2);
+        expect(r[0]).toBeCloseTo(0.3, 5);
+        expect(r[1]).toBeCloseTo(0.6, 5);
+    });
+    it('si el equipo ya graba a 16 kHz o menos, no cambia nada', () => {
+        const f = Float32Array.from([0.1, 0.2]);
+        expect(bajarMuestreo(f, 16000, 16000)).toBe(f);
+    });
+    it('44100 → 16000 da el largo esperado', () => {
+        expect(bajarMuestreo(new Float32Array(44100), 44100, 16000).length).toBe(16000);
+    });
+});
 
 const rampa = (n: number, desde = 0) => Int16Array.from({ length: n }, (_, i) => desde + i);
 

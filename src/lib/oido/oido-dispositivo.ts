@@ -12,12 +12,22 @@
  * Límites reales: el navegador no deja grabar con la app cerrada ni con la pantalla del
  * celular apagada; el permiso del micrófono lo pide el sistema la primera vez en cada equipo.
  */
-import { AnilloAudio, floatAInt16, haySonido, nivelDb, pcmAWav } from './anillo-audio';
+import { AnilloAudio, bajarMuestreo, floatAInt16, haySonido, nivelDb, pcmAWav } from './anillo-audio';
 import { guardarClip, limpiarClipsViejos, RETENCION_DIAS_DEFAULT } from './oido-clips';
 
 const CLAVE_CONSENTIMIENTO = 'dp_oido_consentimiento';
 const CLAVE_ID_EQUIPO = 'dp_oido_equipo_id';
 const SEGUNDOS_BUFFER = 30;
+const RATE_VOZ = 16000;
+
+export type OpcionesMomento = {
+    /** Segundos de audio de ANTES del momento (default 10). */
+    antesSeg?: number;
+    /** Segundos de DESPUÉS (default 10). */
+    despuesSeg?: number;
+    /** true: no guardar el clip si es silencio o línea plana (ahorra espacio en ventas comunes). */
+    soloConSonido?: boolean;
+};
 
 export type ConsentimientoOido = {
     aceptado: boolean;
@@ -87,10 +97,14 @@ export async function iniciarOido(): Promise<EstadoOido> {
         });
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         contexto = new Ctx();
-        anillo = new AnilloAudio(contexto.sampleRate, SEGUNDOS_BUFFER);
+        const rateEquipo = contexto.sampleRate;
+        // Se guarda a calidad de voz (16 kHz): clips ~3 veces más livianos, suficiente para entender y pasar a texto.
+        anillo = new AnilloAudio(Math.min(rateEquipo, RATE_VOZ), SEGUNDOS_BUFFER);
         const fuente = contexto.createMediaStreamSource(flujo);
         procesador = contexto.createScriptProcessor(4096, 1, 1);
-        procesador.onaudioprocess = (e) => { anillo?.agregar(floatAInt16(e.inputBuffer.getChannelData(0))); };
+        procesador.onaudioprocess = (e) => {
+            anillo?.agregar(floatAInt16(bajarMuestreo(e.inputBuffer.getChannelData(0), rateEquipo, RATE_VOZ)));
+        };
         fuente.connect(procesador);
         procesador.connect(contexto.destination); // necesario en algunos navegadores; la salida va en silencio
         void limpiarClipsViejos(leerConsentimiento()?.retencionDias ?? RETENCION_DIAS_DEFAULT).catch(() => undefined);
@@ -119,14 +133,16 @@ export function arrancarOidoSiAutorizado(): Promise<EstadoOido> {
  * Marca un momento: guarda un clip de `antesSeg` antes y `despuesSeg` después de ahora.
  * `ref` es el id de la venta/caja/movimiento, para unirlo luego con el video y las ventas.
  */
-export function marcarMomento(motivo: string, ref?: string, antesSeg = 10, despuesSeg = 10): void {
+export function marcarMomento(motivo: string, ref?: string, opciones: OpcionesMomento = {}): void {
     if (estado !== 'escuchando' || !anillo || !contexto) return;
+    const { antesSeg = 10, despuesSeg = 10, soloConSonido = false } = opciones;
     const momento = new Date().toISOString();
     const rate = anillo.sampleRate;
     window.setTimeout(() => {
         if (!anillo) return;
         const pcm = anillo.ultimos(antesSeg + despuesSeg);
         if (!pcm.length) return;
+        if (soloConSonido && !haySonido(pcm)) return;
         const wav = pcmAWav(pcm, rate);
         void guardarClip({
             id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

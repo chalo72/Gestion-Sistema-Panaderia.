@@ -50,9 +50,18 @@ function pedido<T>(db: IDBDatabase, modo: IDBTransactionMode, f: (s: IDBObjectSt
     });
 }
 
+/** Tope de clips guardados en el equipo; al pasarse se borran los más viejos (cuida el espacio del celular). */
+export const MAX_CLIPS = 300;
+
 export async function guardarClip(c: ClipOido): Promise<void> {
     const db = await abrir();
-    try { await pedido(db, 'readwrite', s => s.put(c)); } finally { db.close(); }
+    try {
+        await pedido(db, 'readwrite', s => s.put(c));
+        const ids = await pedido<IDBValidKey[]>(db, 'readonly', s => s.index('fecha').getAllKeys());
+        for (const id of ids.slice(0, Math.max(0, ids.length - MAX_CLIPS))) {
+            await pedido(db, 'readwrite', s => s.delete(id));
+        }
+    } finally { db.close(); }
 }
 
 export async function listarClips(): Promise<ClipOido[]> {

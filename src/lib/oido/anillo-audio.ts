@@ -15,6 +15,22 @@ export function floatAInt16(f: Float32Array): Int16Array {
     return out;
 }
 
+/** Baja la calidad a `rateOut` (voz = 16000 Hz) promediando; así cada clip pesa ~3 veces menos. */
+export function bajarMuestreo(f: Float32Array, rateIn: number, rateOut = 16000): Float32Array {
+    if (!(rateIn > 0) || !(rateOut > 0) || rateIn <= rateOut) return f;
+    const razon = rateIn / rateOut;
+    const largo = Math.floor(f.length / razon);
+    const out = new Float32Array(largo);
+    for (let i = 0; i < largo; i++) {
+        const ini = Math.floor(i * razon);
+        const fin = Math.min(f.length, Math.max(ini + 1, Math.floor((i + 1) * razon)));
+        let s = 0;
+        for (let j = ini; j < fin; j++) s += f[j];
+        out[i] = s / (fin - ini);
+    }
+    return out;
+}
+
 /** Nivel promedio (RMS) en decibeles respecto al máximo: 0 = lo más fuerte, -90 = silencio. */
 export function nivelDb(pcm: Int16Array): number {
     if (!pcm.length) return -90;
