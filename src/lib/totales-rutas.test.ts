@@ -83,3 +83,21 @@ describe('rutas con plata entregada pero sin pan vendido anotado', () => {
         expect(t.utilidad).toBe(0);
     });
 });
+
+import { moverAncla, etiquetaPeriodo } from './totales-rutas';
+describe('filtro por día, semana y mes', () => {
+    it('mueve el día, la semana y el mes', () => {
+        expect(moverAncla('dia', '2026-12-01', -1)).toBe('2026-11-30');
+        expect(moverAncla('dia', '2026-12-31', 1)).toBe('2027-01-01');
+        expect(moverAncla('semana', '2026-12-20', -1)).toBe('2026-12-13');
+        expect(moverAncla('mes', '2026-12-20', 1)).toBe('2027-01-01');
+        expect(moverAncla('mes', '2026-01-15', -1)).toBe('2025-12-01');
+    });
+    it('rango del día elegido y textos', () => {
+        expect(rangoTotales('dia', '2026-12-19')).toEqual({ desde: '2026-12-19', hasta: '2026-12-19' });
+        expect(etiquetaPeriodo('dia', '2026-12-21')).toBe('lunes 21 de diciembre');
+        expect(etiquetaPeriodo('semana', '2026-12-20')).toBe('14 dic – 20 dic 2026');
+        expect(etiquetaPeriodo('mes', '2026-12-20')).toBe('diciembre 2026');
+        expect(etiquetaPeriodo('todo', '2026-12-20')).toBe('Todas las fechas');
+    });
+});

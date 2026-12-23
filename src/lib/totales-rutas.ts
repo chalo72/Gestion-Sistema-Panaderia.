@@ -5,7 +5,7 @@
 import { resumenDespacho, utilidadRuta, COMISION_VENDEDOR_PCT, fechaLocal, type Despacho } from '@/lib/rutas-reparto';
 import { totalesRecibimiento } from '@/lib/recibimiento-ruta';
 
-export type PeriodoTotales = 'hoy' | 'semana' | 'mes' | 'todo';
+export type PeriodoTotales = 'dia' | 'hoy' | 'semana' | 'mes' | 'todo';
 
 export interface TotalesRutas {
     rutas: number;          // liquidadas en el período
@@ -37,7 +37,7 @@ const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x :
 /** Desde/hasta (YYYY-MM-DD) del período que contiene `hoy`. Semana = lunes a domingo. */
 export function rangoTotales(periodo: PeriodoTotales, hoy: string): { desde: string; hasta: string } {
     if (periodo === 'todo') return { desde: '0000-00-00', hasta: '9999-99-99' };
-    if (periodo === 'hoy') return { desde: hoy, hasta: hoy };
+    if (periodo === 'hoy' || periodo === 'dia') return { desde: hoy, hasta: hoy };
     const [y, m, d] = hoy.split('-').map(Number);
     if (periodo === 'mes') return { desde: fechaLocal(new Date(y, m - 1, 1)), hasta: fechaLocal(new Date(y, m, 0)) };
     const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // 0 = lunes
@@ -81,4 +81,29 @@ export function totalesRutas(despachos: Despacho[], desde: string, hasta: string
     }
     for (const k of Object.keys(t) as (keyof TotalesRutas)[]) t[k] = r2(t[k]);
     return t;
+}
+
+/** Mueve la fecha ancla un día, una semana o un mes (dir = -1 atrás, +1 adelante). */
+export function moverAncla(periodo: PeriodoTotales, ancla: string, dir: -1 | 1): string {
+    if (periodo === 'todo') return ancla;
+    const [y, m, d] = ancla.split('-').map(Number);
+    if (periodo === 'mes') return fechaLocal(new Date(y, m - 1 + dir, 1));
+    return fechaLocal(new Date(y, m - 1, d + dir * (periodo === 'semana' ? 7 : 1)));
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const partes = (f: string) => { const [y, m, d] = f.split('-').map(Number); return { y, m, d, dow: new Date(y, m - 1, d).getDay() }; };
+
+/** Texto del período que se está viendo: "lunes 21 de diciembre", "14 – 20 dic 2026", "diciembre 2026". */
+export function etiquetaPeriodo(periodo: PeriodoTotales, ancla: string): string {
+    if (periodo === 'todo') return 'Todas las fechas';
+    const { desde, hasta } = rangoTotales(periodo, ancla);
+    const a = partes(desde); const b = partes(hasta);
+    if (periodo === 'mes') return `${MESES[a.m - 1]} ${a.y}`;
+    if (periodo === 'semana') {
+        const corto = (x: ReturnType<typeof partes>) => `${x.d} ${MESES[x.m - 1].slice(0, 3)}`;
+        return `${corto(a)} – ${corto(b)} ${b.y}`;
+    }
+    return `${DIAS[a.dow]} ${a.d} de ${MESES[a.m - 1]}`;
 }
