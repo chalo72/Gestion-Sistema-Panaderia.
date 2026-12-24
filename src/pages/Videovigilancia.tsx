@@ -35,6 +35,7 @@ import { generateUUID } from '@/lib/safe-utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { leerEquipoLocal, nombreResponsable } from '@/lib/equipo-turno';
 import { OjoIA } from '@/components/videovigilancia/OjoIA';
+import { PanelVigilanteCaja } from '@/components/videovigilancia/PanelVigilanteCaja';
 import { resumenOperativoDia, ventasCercanas } from '@/lib/auditoria-profunda';
 import {
   detectarEventos,
@@ -221,6 +222,7 @@ export function Videovigilancia({ ventas = [], sesionesCaja = [], onIrAuditoria 
   const [bitacora, setBitacora] = useState<LogBitacora[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [showOjoIA, setShowOjoIA] = useState(false);
+  const [showVigilanteCaja, setShowVigilanteCaja] = useState(false);
   const [showAlert, setShowAlert] = useState(true);
   const [nuevaCamara, setNuevaCamara] = useState<Partial<Camara>>({ tipo: 'snapshot', activa: true });
   /** asistente = IP/DVR · manual = URL libre · puente = go2rtc (V380, etc.) */
@@ -1878,6 +1880,14 @@ export function Videovigilancia({ ventas = [], sesionesCaja = [], onIrAuditoria 
               <MessageCircle className="w-4 h-4 mr-2" /> Alertas
             </Button>
             <Button
+              onClick={() => setShowVigilanteCaja(true)}
+              variant="outline"
+              className="border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 h-10 px-4 rounded-xl text-amber-200 font-bold"
+              title="Avisos de caja y oído de este equipo (audio alrededor de ventas, retiros y cierres)"
+            >
+              <ShieldAlert className="w-4 h-4 mr-2" /> Vigilante de caja
+            </Button>
+            <Button
               onClick={cambiarEstacion}
               disabled={!puedeGestionar}
               variant="outline"
@@ -3141,6 +3151,7 @@ export function Videovigilancia({ ventas = [], sesionesCaja = [], onIrAuditoria 
       )}
 
       {showOjoIA && <OjoIA onClose={() => setShowOjoIA(false)} />}
+      {showVigilanteCaja && <PanelVigilanteCaja ventas={ventas} sesionesCaja={sesionesCaja} onClose={() => setShowVigilanteCaja(false)} />}
     </div>
   );
 }

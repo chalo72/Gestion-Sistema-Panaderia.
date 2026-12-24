@@ -33,6 +33,7 @@ import type { ViewType, Gasto } from '@/types';
 import { ExpenseFormModal } from '@/components/gastos/ExpenseFormModal';
 import { fotoCreditoTrabajadorDesdeNube } from '@/lib/foto-credito-nube';
 import { VoiceOrchestrator } from '@/components/agentes/VoiceOrchestrator';
+import { arrancarOidoSiAutorizado } from '@/lib/oido/oido-dispositivo';
 
 // Carga inmediata — pantallas críticas del flujo de entrada
 import Dashboard from '@/pages/Dashboard';
@@ -269,6 +270,9 @@ const App = () => {
 
   const [currentView, setCurrentView] = useState<ViewType>('dashboard');
   useEffect(() => { registrarAccionAuditoria(`Vista: ${currentView}`, true); }, [currentView]);
+
+  // Oído: si este equipo ya tiene el consentimiento guardado, el micrófono arranca solo al abrir la app
+  useEffect(() => { if (user) void arrancarOidoSiAutorizado(); }, [user]);
 
   // Modo estación: este PC deja Videovigilancia montada siempre (vigila y graba aunque cambies de módulo)
   const [estacionVig, setEstacionVig] = useState<boolean>(() => estacionActiva());
