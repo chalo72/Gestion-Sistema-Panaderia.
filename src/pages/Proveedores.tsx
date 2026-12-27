@@ -5,8 +5,9 @@ import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
 import { MarcaPrecioModificado } from '@/components/precios/MarcaPrecioModificado';
 import { ultimoCambioPrecio, useCambiosPrecio } from '@/lib/cambio-precio-catalogo';
+import { useSaltoCatalogo } from '@/lib/salto-catalogo';
 import { supabase } from '@/lib/supabase';
-import {
+import { Pencil,
   Truck,
   Plus,
   Search,
@@ -301,6 +302,25 @@ export function Proveedores({
   const [deleteTarget, setDeleteTarget] = useState<Proveedor | null>(null);
 
   const [selectedProvId, setSelectedProvId] = useState<string | null>(null);
+
+  /* ─── Salto desde la Búsqueda rápida ─── */
+  const [resaltado, setResaltado] = useState<string | null>(null);
+  const [editarUid, setEditarUid] = useState<string | null>(null);
+  useSaltoCatalogo('proveedores', ({ productoId, proveedorId }) => {
+    setActiveView('lista');
+    setSearchTerm('');
+    setFiltroRubro('');
+    setSoloActivos(false);
+    setIsDialogOpen(false);
+    setSelectedProvId(proveedorId ?? null);
+    setTabDetalle('catalogo');
+    setResaltado(productoId);
+  });
+  useEffect(() => {
+    if (!resaltado) return;
+    const t = setTimeout(() => document.getElementById(`cat-prod-${resaltado}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    return () => clearTimeout(t);
+  }, [resaltado]);
 
   /* ─── Modal Historial de Precios ─── */
   const [historialModalInfo, setHistorialModalInfo] = useState<{ open: boolean; productoId: string; proveedorId: string; nombreProducto: string } | null>(null);
@@ -791,7 +811,8 @@ export function Proveedores({
     }
   };
 
-  const handleEdit = (proveedor: Proveedor) => {
+  const handleEdit = (proveedor: Proveedor, uidProducto: string | null = null) => {
+    setEditarUid(uidProducto);
     setEditingProveedor(proveedor);
     // Pre-cargar solo precios válidos (sin fantasmas ni duplicados)
     const preciosExistentes = getInsumosValidos(proveedor.id);
@@ -1409,22 +1430,30 @@ export function Proveedores({
                                   const gananciaU = precioVenta > 0 && costoReal > 0 ? precioVenta - costoReal : 0;
                                   
                                   return (
-                                    <div key={precio.id} className="flex flex-col bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 rounded-2xl p-4 gap-3 hover:border-blue-200 transition-colors">
+                                    <div key={precio.id} id={`cat-prod-${precio.productoId}`} className={cn('flex flex-col bg-white dark:bg-slate-900 border-2 rounded-2xl p-4 gap-3 transition-colors', resaltado === precio.productoId ? 'border-pink-500 ring-4 ring-pink-300 dark:ring-pink-700' : 'border-slate-100 dark:border-slate-800 hover:border-blue-200')}>
                                       {/* Header: Icon, Name, and Actions */}
                                       <div className="flex items-start justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
                                           <div className={cn(
-                                            "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-sm",
+                                            "w-10 h-10 rounded-xl hidden sm:flex items-center justify-center shrink-0 border shadow-sm",
                                             destino === 'insumo' ? "bg-amber-50 text-amber-500 border-amber-100" : "bg-emerald-50 text-emerald-500 border-emerald-100"
                                           )}>
                                             {destino === 'insumo' ? <FlaskConical className="w-5 h-5" /> : <Store className="w-5 h-5" />}
                                           </div>
                                           <div className="min-w-0">
-                                            <p className="text-sm font-black text-slate-800 dark:text-white uppercase leading-tight truncate">{nombre}</p>
+                                            <p className="text-sm font-black text-slate-800 dark:text-white uppercase leading-tight break-words">{nombre}</p>
                                             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{categoria}</p>
                                           </div>
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
+                                          <button
+                                            onClick={(e) => { e.stopPropagation(); handleEdit(prov, precio.id); }}
+                                            className="w-8 h-8 rounded-lg text-blue-600 hover:bg-blue-50 bg-slate-50 dark:bg-slate-800 flex items-center justify-center"
+                                            title="Editar"
+                                            aria-label={`Editar ${nombre}`}
+                                          >
+                                            <Pencil className="w-4 h-4" />
+                                          </button>
                                           <button
                                             onClick={(e) => {
                                               e.stopPropagation();
@@ -1774,6 +1803,7 @@ export function Proveedores({
         editingProveedor={editingProveedor}
         productosExistentes={_productos}
         initialCatalogo={catalogoParaForm}
+        editarUid={editarUid}
         formatCurrency={formatCurrency}
         categoriasVenta={categorias}
       />

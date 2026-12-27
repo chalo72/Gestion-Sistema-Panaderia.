@@ -31,6 +31,7 @@ import { revisarPrecio, indiceRepetidos, type ProblemaPrecio } from '@/lib/preci
 import { AvisoPrecio } from '@/components/precios/AvisoPrecio';
 import { buscarDuplicados, ordenarPorNombreYTamano, type GrupoDuplicado } from '@/lib/productos-duplicados';
 import { tipoDeDuplicado } from '@/lib/duplicado-por-proveedor';
+import { useSaltoCatalogo } from '@/lib/salto-catalogo';
 
 interface ProductosProps {
     productos: Producto[];
@@ -209,6 +210,11 @@ export default function Productos({
     // Filtros activos: siempre se pueden quitar y volver a ver todo (2026-11-23)
     const hayFiltros = soloRevisarPrecio || !!grupoVisto || filtroCategoria !== 'Todos' || filtroTipo !== 'todos' || !!searchTerm.trim();
     const verTodo = () => { setSoloRevisarPrecio(false); setGrupoVisto(null); setVerDuplicados(false); setFiltroCategoria('Todos'); setFiltroTipo('todos'); setSearchTerm(''); };
+    // Salto desde la Búsqueda rápida: deja a la vista solo el producto buscado
+    useSaltoCatalogo('productos', ({ nombre }) => {
+        verTodo(); setSearchTerm(nombre);
+        setTimeout(() => document.getElementById('busqueda-productos')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 400);
+    });
     const elegirCategoria = (v: string) => { setFiltroCategoria(v); setGrupoVisto(null); };
 
     const countVenta = productos.filter(p => p.tipo !== 'ingrediente').length;
@@ -570,7 +576,7 @@ export default function Productos({
             <div className="flex flex-col md:flex-row items-center gap-4">
                 <div className="relative flex-1 w-full">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-                    <Input placeholder="Buscar producto por nombre o categoría..." value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setGrupoVisto(null); }}
+                    <Input id="busqueda-productos" placeholder="Buscar producto por nombre o categoría..." value={searchTerm} onChange={e => { setSearchTerm(e.target.value); setGrupoVisto(null); }}
                         className="w-full pl-11 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 h-12 text-base" />
                 </div>
                 <Select value={filtroCategoria} onValueChange={elegirCategoria}>
