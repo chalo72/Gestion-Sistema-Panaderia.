@@ -104,20 +104,18 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
           return yaAbierta;
         }
         // No seguir usando: cerrar el turno viejo (monto = efectivo esperado por el sistema,
-        // igual que el boton "Usar sistema" de Entrega de Turno) y depositarlo en Boveda
-        // Principal, igual que hace todo cierre normal en ControlCaja.tsx (handleEntregaTurno /
+        // igual que el boton "Usar sistema" de Entrega de Turno) y depositarlo en la boveda
+        // de esa caja, igual que hace todo cierre normal en ControlCaja.tsx (handleEntregaTurno /
         // handleCierreJornada) - para no dejar ese dinero sin registrar.
         try {
           await cerrarCaja(esperadoViejo, yaAbierta.vendedoraNombre, undefined, 'Cerrada automáticamente al abrir un turno nuevo en la misma caja (monto = efectivo esperado por el sistema, no contado a mano).', yaAbierta.id);
           if (esperadoViejo > 0) {
-            const { addMovimientoBoveda } = await import('@/lib/boveda-store');
-            addMovimientoBoveda({
-              bovedaDestinoId: 'boveda-principal',
+            const { syncCierreCajaABoveda } = await import('@/lib/boveda-pos-sync');
+            syncCierreCajaABoveda({
+              nombreCaja: yaAbierta.cajaNombre,
               monto: esperadoViejo,
               motivo: `Cierre automático (turno nuevo): ${yaAbierta.cajaNombre || 'Caja'} (${yaAbierta.vendedoraNombre || 'Vendedora'})`,
-              tipo: 'Ingreso',
-              usuarioResponsable: yaAbierta.vendedoraNombre || 'Sistema',
-              metodoPago: 'Efectivo'
+              usuario: yaAbierta.vendedoraNombre || 'Sistema',
             });
           }
           toast.success(`✅ Se cerró el turno anterior de ${extras.cajaNombre} y se está abriendo uno nuevo.`);
