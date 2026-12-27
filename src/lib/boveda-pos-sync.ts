@@ -35,7 +35,7 @@ const normalizar = (s: string) =>
         .replace(/[\u0300-\u036f]/g, '');
 
 /** "Caja Principal" = "Principal" = "Caja Fuerte Principal"; "Mecatos" = "MECATO". */
-const claveCaja = (s: string) =>
+export const claveCaja = (s: string) =>
     normalizar(s)
         .split(/\s+/)
         .filter((p) => p && p !== 'caja' && p !== 'fuerte')
