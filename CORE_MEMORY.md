@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Borrador de proveedor ya no devuelve precios viejos (Claude)
+- `ProveedorForm` guarda borrador solo si hay cambios, y al recuperarlo mezcla con `src/lib/borrador-proveedor.ts`: gana el dato real si cambió después.
+- Borradores anteriores a este arreglo (sin `base`): solo aportan filas nuevas.
+
 ## 2026-12-27 — Búsqueda rápida: "Editar en catálogo" y "Volver a la búsqueda" (Claude)
 - El detalle del producto salta a Proveedores → Catálogo (proveedor de mejor precio), lo resalta y el lápiz nuevo abre el editor ya en ese producto. Sin proveedor: va a Productos.
 - Piezas: `src/lib/salto-catalogo.ts` y `src/components/layout/RegresoBusqueda.tsx` (montado en Sidebar, único que no se desmonta). No se tocaron archivos protegidos.
