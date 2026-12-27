@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { claveRevisado, revisarCategorias } from './revisar-categorias';
-import { categoriasOrdenadas } from './categorias-vista';
+import { categoriasOrdenadas, esCategoriaDeInsumo } from './categorias-vista';
 
 const cats = [
   { id: '1', nombre: 'Panes', color: '#000' },
@@ -35,5 +35,9 @@ describe('revisar categorías', () => {
   it('la lista se ordena, sin repetidas por tilde y sin recetas', () => {
     const r = categoriasOrdenadas([{ nombre: 'Postobón' }, { nombre: 'Aguas' }, { nombre: 'postobon' }, { nombre: 'Mogolla', ingredientes: [] } as any]);
     expect(r.map(c => c.nombre)).toEqual(['Aguas', 'Postobón']);
+  });
+
+  it('solo es insumo si lo dice de verdad, no por empezar con "ins"', () => {
+    expect(['INS: Harinas', 'Insumos', 'Instantáneos'].map(nombre => esCategoriaDeInsumo({ nombre }))).toEqual([true, true, false]);
   });
 });

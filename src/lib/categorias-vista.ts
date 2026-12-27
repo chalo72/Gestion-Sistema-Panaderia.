@@ -17,7 +17,7 @@ export function categoriasOrdenadas<T extends Cat>(categorias: T[] | undefined):
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
 }
 
-export const esCategoriaDeInsumo = (c: Cat) => c.tipo === 'insumo' || normalizarNombreCat(c.nombre).startsWith('ins');
+export const esCategoriaDeInsumo = (c: Cat) => c.tipo === 'insumo' || /^(ins[: ]|insumos?\b)/.test(normalizarNombreCat(c.nombre));
 
 /** El nombre tal como está en la lista, o undefined si no está. */
 export function nombreEnLista(nombre: string | undefined, lista: string[]): string | undefined {
