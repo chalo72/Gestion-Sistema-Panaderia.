@@ -1,3 +1,4 @@
+import { igual, mezclarCatalogo, mezclarDatos } from '@/lib/borrador-proveedor';
 import { generateUUID } from '@/lib/safe-utils';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
@@ -285,14 +286,25 @@ export function ProveedorForm({
   const [hayBorrador, setHayBorrador] = useState(false);
   const draftKey = `proveedor_draft_${editingProveedor?.id || 'nuevo'}`;
 
+  // Lo que había al abrir: permite saber qué cambió la persona de verdad
+  const baseRef = useRef<{ formData: typeof formData; catalogoItems: ProductoCatalogo[] } | null>(null);
+
   // Guardar borrador en localStorage cada vez que cambia el catálogo o formData
   useEffect(() => {
     if (!isOpen) return;
     if (catalogoItems.length === 0 && !formData.nombre.trim()) return;
+    const base = baseRef.current;
     try {
+      // Sin cambios no hay nada que rescatar (antes quedaba una copia que luego pisaba precios nuevos)
+      if (base && igual(formData, base.formData) && igual(catalogoItems, base.catalogoItems)) {
+        localStorage.removeItem(draftKey);
+        setHayBorrador(false);
+        return;
+      }
       localStorage.setItem(draftKey, JSON.stringify({
         formData,
         catalogoItems,
+        base,
         savedAt: new Date().toISOString(),
       }));
     } catch { /* localStorage lleno — ignorar */ }
@@ -304,16 +316,36 @@ export function ProveedorForm({
       setUidsQuitados([]);
       let draftRestored = false;
       const raw = localStorage.getItem(draftKey);
-      
+
+      const datosReales = editingProveedor ? {
+        nombre: editingProveedor.nombre,
+        contacto: editingProveedor.contacto || '',
+        telefono: editingProveedor.telefono || '',
+        email: editingProveedor.email || '',
+        direccion: editingProveedor.direccion || '',
+        ubicacion: editingProveedor.ubicacion || '',
+        imagen: editingProveedor.imagen || '',
+        calificacion: editingProveedor.calificacion || 5,
+        activo: (editingProveedor as any).activo !== false,
+        rubro: (editingProveedor as any).rubro || '',
+        notas: (editingProveedor as any).notas || '',
+      } : {
+        nombre: '', contacto: '', telefono: '', email: '',
+        direccion: '', ubicacion: '', imagen: '', calificacion: 5,
+        activo: true, rubro: '', notas: '',
+      };
+      const reales = editingProveedor ? (initialCatalogo || []) : [];
+      baseRef.current = editingProveedor ? { formData: datosReales, catalogoItems: reales } : null;
+
       if (raw) {
         try {
-          const { formData: fd, catalogoItems: ci, savedAt } = JSON.parse(raw);
+          const { formData: fd, catalogoItems: ci, savedAt, base } = JSON.parse(raw);
           const esReciente = savedAt ? (Date.now() - new Date(savedAt).getTime()) < 86400000 : false; // 24h
           const esMasGrande = ci.length > (initialCatalogo?.length || 0);
           
           // Validar que el borrador pertenece al proveedor correcto
           const nombreEsperado = editingProveedor?.nombre?.toLowerCase().trim() || '';
-          const draftNombre    = (fd.nombre || '').toLowerCase().trim();
+          const draftNombre    = ((base?.formData ?? fd).nombre || '').toLowerCase().trim();
           const draftEsDeEsteProveedor = !nombreEsperado || draftNombre === nombreEsperado;
 
           if ((esReciente || esMasGrande) && draftEsDeEsteProveedor) {
@@ -322,25 +354,27 @@ export function ProveedorForm({
             const ciValidos: ProductoCatalogo[] = ci.filter((item: ProductoCatalogo) =>
               !item.productoId || productIdsValidos.has(item.productoId)
             );
-            setFormData(fd);
-            // Al editar, el borrador SE SUMA al catálogo real (nunca lo reemplaza): se toman las filas
-            // reales (con lo editado en el borrador si es la misma fila) y se agregan las nuevas del borrador.
-            if (editingProveedor) {
-              const reales = initialCatalogo || [];
-              const porUid = new Map(ciValidos.map(i => [i.uid, i] as const));
-              const uidsReales = new Set(reales.map(r => r.uid));
-              const idsReales = new Set(reales.map(r => r.productoId).filter(Boolean));
-              const nuevos = ciValidos.filter(i => !uidsReales.has(i.uid) && (!i.productoId || !idsReales.has(i.productoId)));
-              setCatalogoItems([...reales.map(r => porUid.get(r.uid) ?? r), ...nuevos]);
-            } else {
-              setCatalogoItems(ciValidos);
-            }
             const eliminados = ci.length - ciValidos.length;
-            toast.info(
-              eliminados > 0
-                ? `Borrador recuperado — ${eliminados} producto(s) ya eliminado(s) del sistema se omitieron`
-                : 'Se recuperó automáticamente tu trabajo sin guardar'
-            );
+            // Al editar, el borrador solo aporta lo que la persona cambió; lo demás sale de los datos reales
+            let datos = fd;
+            let items = ciValidos;
+            let descartados = 0;
+            if (editingProveedor) {
+              datos = mezclarDatos(datosReales, fd, base?.formData);
+              ({ items, descartados } = mezclarCatalogo(reales, ciValidos, base?.catalogoItems));
+            }
+            setFormData(datos);
+            setCatalogoItems(items);
+            const hayCambios = !editingProveedor || !igual(datos, datosReales) || !igual(items, reales);
+            if (descartados > 0) {
+              toast.warning(`${descartados} cambio(s) sin guardar se descartaron: ese producto se modificó después`);
+            } else if (hayCambios) {
+              toast.info(
+                eliminados > 0
+                  ? `Borrador recuperado — ${eliminados} producto(s) ya eliminado(s) del sistema se omitieron`
+                  : 'Se recuperó automáticamente tu trabajo sin guardar'
+              );
+            }
             draftRestored = true;
           } else if (!draftEsDeEsteProveedor) {
             // Borrador corrupto (pertenece a otro proveedor) — eliminarlo silenciosamente
@@ -355,29 +389,8 @@ export function ProveedorForm({
 
       // Si no se restauró un borrador, inicializar con los datos por defecto
       if (!draftRestored) {
-        if (editingProveedor) {
-          setFormData({
-            nombre: editingProveedor.nombre,
-            contacto: editingProveedor.contacto || '',
-            telefono: editingProveedor.telefono || '',
-            email: editingProveedor.email || '',
-            direccion: editingProveedor.direccion || '',
-            ubicacion: editingProveedor.ubicacion || '',
-            imagen: editingProveedor.imagen || '',
-            calificacion: editingProveedor.calificacion || 5,
-            activo: (editingProveedor as any).activo !== false,
-            rubro: (editingProveedor as any).rubro || '',
-            notas: (editingProveedor as any).notas || '',
-          });
-          setCatalogoItems(initialCatalogo || []);
-        } else {
-          setFormData({
-            nombre: '', contacto: '', telefono: '', email: '',
-            direccion: '', ubicacion: '', imagen: '', calificacion: 5,
-            activo: true, rubro: '', notas: '',
-          });
-          setCatalogoItems([]);
-        }
+        setFormData(datosReales);
+        setCatalogoItems(reales);
       }
     } else {
       setEditingUid(null);
@@ -389,14 +402,10 @@ export function ProveedorForm({
     try {
       const raw = localStorage.getItem(draftKey);
       if (!raw) return;
-      const { formData: fd, catalogoItems: ci } = JSON.parse(raw);
-      setFormData(fd);
+      const { formData: fd, catalogoItems: ci, base } = JSON.parse(raw);
+      setFormData(prev => editingProveedor ? mezclarDatos(prev, fd, base?.formData) : fd);
       // Se suma a lo que ya hay en la tabla (no lo reemplaza)
-      setCatalogoItems(prev => {
-        const uids = new Set(prev.map(p => p.uid));
-        const ids = new Set(prev.map(p => p.productoId).filter(Boolean));
-        return [...prev, ...(ci as ProductoCatalogo[]).filter(i => !uids.has(i.uid) && (!i.productoId || !ids.has(i.productoId)))];
-      });
+      setCatalogoItems(prev => mezclarCatalogo(prev, ci as ProductoCatalogo[], base?.catalogoItems).items);
       setHayBorrador(false);
       toast.success(`Borrador restaurado — ${ci.length} producto(s) recuperado(s)`);
     } catch {
