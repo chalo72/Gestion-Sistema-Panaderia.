@@ -203,6 +203,8 @@ interface ProveedorFormProps {
   initialCatalogo: ProductoCatalogo[];
   formatCurrency: (v: number) => string;
   categoriasVenta?: Categoria[];
+  /** Fila del catálogo que se abre ya en edición. */
+  editarUid?: string | null;
 }
 
 export function ProveedorForm({
@@ -214,6 +216,7 @@ export function ProveedorForm({
   initialCatalogo,
   formatCurrency,
   categoriasVenta = [],
+  editarUid = null,
 }: ProveedorFormProps) {
   // Categorías sincronizadas con el sistema (mismas que ProductFormModal)
   const catInsumoSistema = (categoriasVenta || []).filter(c => c.tipo === 'insumo').map(c => c.nombre);
@@ -860,6 +863,21 @@ export function ProveedorForm({
     toast.info(`Editando: ${item.nombre}`);
   };
 
+  // Abrir de una vez el producto pedido (una sola vez por apertura)
+  const uidAbierto = useRef<string | null>(null);
+  const campoNombreProd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) { uidAbierto.current = null; return; }
+    if (!editarUid || uidAbierto.current === editarUid) return;
+    const item = catalogoItems.find(i => i.uid === editarUid);
+    if (!item) return;
+    uidAbierto.current = editarUid;
+    handleEditItem(item);
+    // El editor del producto queda bien abajo: llevarlo a la vista
+    setTimeout(() => campoNombreProd.current?.scrollIntoView({ block: 'center' }), 300);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editarUid, catalogoItems]);
+
   const cancelEdit = () => {
     setProdActual(PROD_INIT);
     setEditingUid(null);
@@ -1216,7 +1234,7 @@ export function ProveedorForm({
                       {/* FILA 1: IDENTIFICACIÓN */}
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         {/* Buscador de Producto (7 Cols) */}
-                        <div className="md:col-span-7 space-y-2">
+                        <div ref={campoNombreProd} className="md:col-span-7 space-y-2">
                           <Label className="text-[10px] font-black uppercase tracking-widest text-indigo-500 ml-1">
                             Producto / Insumo *
                             <span className="ml-2 text-[9px] font-bold normal-case text-slate-400 tracking-normal">— busca y selecciona para auto-completar todos los datos</span>

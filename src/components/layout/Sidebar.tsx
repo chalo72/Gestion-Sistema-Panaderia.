@@ -38,6 +38,7 @@ import {
   Megaphone
 } from 'lucide-react';
 import { BusquedaRapida } from './BusquedaRapida';
+import { RegresoBusqueda } from './RegresoBusqueda';
 import { useCan } from '@/contexts/AuthContext';
 import type { ViewType } from '@/types';
 import { cn } from '@/lib/utils';
@@ -540,8 +541,25 @@ export const Sidebar = React.memo(function Sidebar({
     .filter(cat => cat.items.length > 0);
 
 
+  const regresoBusqueda = (
+    <RegresoBusqueda
+      currentView={currentView}
+      onViewChange={handleViewChange}
+      productos={productos}
+      proveedores={proveedores}
+      precios={precios}
+      inventario={inventario}
+      getMejorPrecio={getMejorPrecio}
+      getPreciosByProducto={getPreciosByProducto}
+      getProveedorById={getProveedorById}
+      formatCurrency={formatCurrency}
+    />
+  );
+
   if (isMobile) {
     return (
+      <>
+      {regresoBusqueda}
       <Sheet open={isMobileMenuOpen} onOpenChange={onMobileMenuOpenChange}>
         <SheetContent side="left" className="text-white p-0 bg-slate-950 border-r border-slate-800/60 w-[300px] flex flex-col">
           {/* Header */}
@@ -619,16 +637,20 @@ export const Sidebar = React.memo(function Sidebar({
           </div>
         </SheetContent>
       </Sheet>
+      </>
     );
   }
 
   // ── SIDEBAR ESCRITORIO ──
   return (
+    <>
+    {regresoBusqueda}
     <aside className={cn(
       "fixed left-0 top-0 h-full border-r border-white/10 bg-[#0f172a] z-50 hidden md:block transition-all duration-300",
       isCollapsed ? "w-20" : "w-64"
     )}>
       {renderSidebarContent()}
     </aside>
+    </>
   );
 });

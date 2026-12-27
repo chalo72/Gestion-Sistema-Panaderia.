@@ -8,6 +8,7 @@ import { useCan } from '@/contexts/AuthContext';
 import type { Producto, Proveedor, PrecioProveedor } from '@/types';
 import { cn } from '@/lib/utils';
 import { buscarProductosVenta, resumenEspurgue, normTexto } from '@/lib/busqueda-productos';
+import { pedirSalto } from '@/lib/salto-catalogo';
 
 // Utilidad ultra-segura para evitar "Cannot convert object to primitive value"
 const safeNumber = (val: any): number => {
@@ -31,6 +32,10 @@ interface BusquedaRapidaProps {
   getPreciosByProducto: (productoId: string) => PrecioProveedor[];
   getProveedorById: (id: string) => Proveedor | undefined;
   formatCurrency: (value: number) => string;
+  /** Reapertura al volver de un salto: sin botón, ya abierta y con el término escrito. */
+  sinBoton?: boolean;
+  terminoInicial?: string;
+  onCerrar?: () => void;
 }
 
 export function BusquedaRapida({
@@ -41,10 +46,13 @@ export function BusquedaRapida({
   getMejorPrecio,
   getPreciosByProducto,
   getProveedorById,
-  formatCurrency
+  formatCurrency,
+  sinBoton = false,
+  terminoInicial = '',
+  onCerrar
 }: BusquedaRapidaProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [isOpen, setIsOpen] = useState(sinBoton);
+  const [searchTerm, setSearchTerm] = useState(terminoInicial);
   const [seleccion, setSeleccion] = useState(0); // fila marcada con ↑↓ (2026-11-21)
   const [abierto, setAbierto] = useState<string | null>(null); // producto con el detalle abierto
   const { check } = useCan();
@@ -56,6 +64,7 @@ export function BusquedaRapida({
 
   // Atajo de teclado Ctrl+K o Cmd+K
   useEffect(() => {
+    if (sinBoton) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
@@ -67,7 +76,11 @@ export function BusquedaRapida({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [sinBoton]);
+
+  useEffect(() => {
+    if (sinBoton && !isOpen) onCerrar?.();
+  }, [sinBoton, isOpen, onCerrar]);
 
   // Espurgue suave: oculta insumos sin precio y basura; PVP > 0 siempre sale
   const resultados = useMemo(
@@ -92,6 +105,14 @@ export function BusquedaRapida({
   const copiarProducto = (p: Producto) => {
     if ((Number(p.precioVenta) || 0) > 0) handleCopyPrice(p.precioVenta, p.nombre);
     else toast.message('Sin precio de venta', { description: p.nombre });
+  };
+
+  // Ir al producto en Proveedores (el del mejor precio) o en Productos si no tiene
+  const irAEditar = (p: Producto) => {
+    const mejor = getMejorPrecio(p.id);
+    const prov = mejor ? getProveedorById(mejor.proveedorId) : undefined;
+    setIsOpen(false);
+    pedirSalto({ productoId: p.id, nombre: p.nombre, proveedorId: prov?.id, termino: searchTerm });
   };
 
   // ↑↓ para moverse, Enter copia el precio del marcado (antes el pie lo prometía y no hacía nada)
@@ -143,7 +164,7 @@ export function BusquedaRapida({
 
   return (
     <>
-      <button
+      {!sinBoton && <button
         onClick={() => setIsOpen(true)}
         className="w-full flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-pink-300 dark:hover:border-pink-500/50 hover:shadow-md hover:shadow-pink-500/10 transition-all duration-300 group"
       >
@@ -152,7 +173,7 @@ export function BusquedaRapida({
         <kbd className="hidden sm:inline-flex h-5 sm:h-6 items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 font-mono text-[10px] sm:text-[12px] font-medium text-slate-500">
           <span className="text-xs">⌘</span>K
         </kbd>
-      </button>
+      </button>}
 
       {/* Modal de búsqueda interactivo y premium */}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -323,6 +344,15 @@ export function BusquedaRapida({
                             >
                               Copiar precio
                             </button>
+                            {canVerProveedores && (
+                              <button
+                                type="button"
+                                onClick={() => irAEditar(producto)}
+                                className="col-span-2 h-10 rounded-xl border-2 border-pink-600 text-pink-700 dark:text-pink-300 font-bold flex items-center justify-center gap-2 hover:bg-pink-50 dark:hover:bg-pink-900/20"
+                              >
+                                {prov ? 'Editar en catálogo' : 'Editar en Productos'} <ArrowRight className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         );
                       })()}
