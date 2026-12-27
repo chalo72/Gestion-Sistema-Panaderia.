@@ -1,6 +1,12 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Categorías: una sola regla y botón «Revisar categoría» (Claude)
+- `src/lib/categorias-vista.ts`: Productos, editor de proveedor y POS muestran las categorías igual (alfabéticas, sin tildes repetidas ni recetas).
+- `src/lib/revisar-categorias.ts` + `RevisarCategorias.tsx` (en Productos): señala sospechosos; solo cambia si la persona lo toca. «Está bien así» se guarda en ese aparato.
+- El editor de proveedor ya NO pone otra categoría solo cuando no encuentra la del producto.
+- Ojo: Supabase «Gestion Panaderia» estaba INACTIVE este día.
+
 ## 2026-12-27 — Borrador de proveedor ya no devuelve precios viejos (Claude)
 - `ProveedorForm` guarda borrador solo si hay cambios, y al recuperarlo mezcla con `src/lib/borrador-proveedor.ts`: gana el dato real si cambió después.
 - Borradores anteriores a este arreglo (sin `base`): solo aportan filas nuevas.

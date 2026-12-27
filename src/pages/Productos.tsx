@@ -1,3 +1,5 @@
+import { categoriasOrdenadas, esCategoriaDeInsumo } from '@/lib/categorias-vista';
+import { RevisarCategorias } from '@/components/productos/RevisarCategorias';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useCan } from '@/contexts/AuthContext';
 import {
@@ -9,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { esCategoriaDeReceta, categoriaVigente, normalizarNombreCat, SIN_CATEGORIA_TXT } from '@/lib/limpiar-categorias';
+import { categoriaVigente, SIN_CATEGORIA_TXT } from '@/lib/limpiar-categorias';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { ProductAvatar } from '@/components/ui/ProductAvatar';
@@ -72,9 +74,7 @@ export default function Productos({
     sesionesCaja = [], gastos = [],
 }: ProductosProps) {
     // 2026-11-23: recetas de pan que se colaron como categoría (traen fórmula) no se muestran; orden alfabético.
-    const categorias = useMemo(() => (categoriasProp || [])
-        .filter(c => !esCategoriaDeReceta(c))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })), [categoriasProp]);
+    const categorias = useMemo(() => categoriasOrdenadas(categoriasProp), [categoriasProp]);
     const cuentaPorCategoria = useMemo(() => {
         const m = new Map<string, number>();
         for (const p of productos) { const c = categoriaVigente(p.categoria, categorias); m.set(c, (m.get(c) || 0) + 1); }
@@ -573,6 +573,8 @@ export default function Productos({
             )}
 
             {/* Búsqueda + Dropdown Categoría */}
+            <RevisarCategorias productos={productos} categorias={categorias} onCambiar={(id, categoria) => onUpdateProducto(id, { categoria })} />
+
             <div className="flex flex-col md:flex-row items-center gap-4">
                 <div className="relative flex-1 w-full">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
@@ -586,7 +588,7 @@ export default function Productos({
                     <SelectContent className="rounded-xl max-h-80">
                         <SelectItem value="Todos" className="text-base py-2.5 font-semibold">Todas las categorías ({productos.length})</SelectItem>
                         {([['venta', '🛒 Para venta'], ['insumo', '📦 Insumos']] as const).map(([tipo, titulo]) => {
-                            const lista = categorias.filter(c => (c.tipo === 'insumo' || normalizarNombreCat(c.nombre).startsWith('ins')) === (tipo === 'insumo'));
+                            const lista = categorias.filter(c => esCategoriaDeInsumo(c) === (tipo === 'insumo'));
                             if (lista.length === 0) return null;
                             return (
                                 <SelectGroup key={tipo}>

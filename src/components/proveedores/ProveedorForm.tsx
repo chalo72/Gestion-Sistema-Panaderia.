@@ -1,3 +1,4 @@
+import { categoriasOrdenadas, esCategoriaDeInsumo, nombreEnLista } from '@/lib/categorias-vista';
 import { igual, mezclarCatalogo, mezclarDatos } from '@/lib/borrador-proveedor';
 import { generateUUID } from '@/lib/safe-utils';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -220,10 +221,11 @@ export function ProveedorForm({
   editarUid = null,
 }: ProveedorFormProps) {
   // Categorías sincronizadas con el sistema (mismas que ProductFormModal)
-  const catInsumoSistema = (categoriasVenta || []).filter(c => c.tipo === 'insumo').map(c => c.nombre);
-  const catVentaSistema  = (categoriasVenta || []).filter(c => c.tipo === 'venta' || !c.tipo).map(c => c.nombre);
+  const categoriasVista  = categoriasOrdenadas(categoriasVenta);
+  const catInsumoSistema = categoriasVista.filter(esCategoriaDeInsumo).map(c => c.nombre);
+  const catVentaSistema  = categoriasVista.filter(c => !esCategoriaDeInsumo(c)).map(c => c.nombre);
   // Si no hay categorías de un tipo, se ofrecen todas las del usuario (nunca una lista inventada)
-  const todasCatsSistema = (categoriasVenta || []).map(c => c.nombre);
+  const todasCatsSistema = categoriasVista.map(c => c.nombre);
   const CATS_INSUMO = catInsumoSistema.length > 0 ? catInsumoSistema : todasCatsSistema;
   const CATS_VENTA  = catVentaSistema.length  > 0 ? catVentaSistema  : todasCatsSistema;
 
@@ -852,19 +854,16 @@ export function ProveedorForm({
     // Verificar si la categoría existe en la lista del destino declarado
     const listaDestino = item.destino === 'venta' ? CATS_VENTA : CATS_INSUMO;
     const listaOpuesta = item.destino === 'venta' ? CATS_INSUMO : CATS_VENTA;
-    const catNorm = (item.categoria || '').toLowerCase().trim();
-
-    const enListaDestino = listaDestino.find(c => c === item.categoria || c.toLowerCase().trim() === catNorm);
-    const enListaOpuesta = !enListaDestino && listaOpuesta.find(c => c === item.categoria || c.toLowerCase().trim() === catNorm);
+    const enListaDestino = nombreEnLista(item.categoria, listaDestino);
+    const enListaOpuesta = !enListaDestino && nombreEnLista(item.categoria, listaOpuesta);
 
     // Si la categoría está en la lista OPUESTA al destino declarado, corregir el destino
     const destinoCorregido: 'venta' | 'insumo' = enListaOpuesta
       ? (item.destino === 'venta' ? 'insumo' : 'venta')
       : item.destino;
 
-    const categoriaValida = enListaDestino || enListaOpuesta
-      ? item.categoria
-      : (destinoCorregido === 'venta' ? CATS_VENTA[0] : CATS_INSUMO[0]);
+    // Si no está en la lista se deja como está (sale con aviso "cambiar"): nunca se le pone otra sola
+    const categoriaValida = enListaDestino || enListaOpuesta || item.categoria;
 
     setProdActual({ ...item, destino: destinoCorregido, categoria: categoriaValida || '' });
     setBuscarProd(item.nombre);
@@ -1413,7 +1412,7 @@ export function ProveedorForm({
                                 setProdActual(prev => ({ 
                                   ...prev, 
                                   destino: newDestino,
-                                  categoria: CATS_INSUMO.includes(prev.categoria) ? prev.categoria : CATS_INSUMO[0] ?? ''
+                                  categoria: prev.categoria
                                 }));
                               }}
                               className={cn(
@@ -1430,7 +1429,7 @@ export function ProveedorForm({
                                 setProdActual(prev => ({
                                   ...prev,
                                   destino: 'venta',
-                                  categoria: CATS_VENTA.includes(prev.categoria) ? prev.categoria : CATS_VENTA[0] ?? ''
+                                  categoria: prev.categoria
                                 }));
                               }}
                               className={cn(
