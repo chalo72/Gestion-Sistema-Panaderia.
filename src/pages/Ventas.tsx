@@ -1,3 +1,5 @@
+import { categoriasOrdenadas } from '@/lib/categorias-vista';
+import { normalizarNombreCat } from '@/lib/limpiar-categorias';
 import { generateUUID } from '@/lib/safe-utils';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
@@ -431,15 +433,15 @@ export function Ventas(props: VentasProps) {
     const deferredSearchTerm = React.useDeferredValue(searchTerm);
     
     const productosVenta = useMemo(() => {
-        const categoriaNorm = (s: string) => safeString(s).toLowerCase().trim();
+        const categoriaNorm = (s: string) => normalizarNombreCat(safeString(s)); // sin tildes, igual que en Productos
         // «Sin categoría» = productos con categoría vacía o ya borrada (2026-11-22)
-        const existentes = new Set(categorias.map(c => categoriaNorm(c.nombre)));
-        const esSinCategoria = selectedCategory?.toLowerCase().trim() === SIN_CATEGORIA.toLowerCase();
+        const existentes = new Set(categoriasOrdenadas(categorias).map(c => categoriaNorm(c.nombre)));
+        const esSinCategoria = categoriaNorm(selectedCategory || '') === categoriaNorm(SIN_CATEGORIA);
         const enCategoria = (p: Producto) =>
             !selectedCategory ||
             (esSinCategoria
                 ? !existentes.has(categoriaNorm(p.categoria))
-                : categoriaNorm(p.categoria) === selectedCategory.toLowerCase().trim());
+                : categoriaNorm(p.categoria) === categoriaNorm(selectedCategory));
 
         // Productos que también se venden por paquete salen con una segunda tarjeta "(paquete x48)"
         const catalogo = conTarjetasDePaquete(productos.filter((p) => esProductoBusquedaVenta(p) && enCategoria(p)));

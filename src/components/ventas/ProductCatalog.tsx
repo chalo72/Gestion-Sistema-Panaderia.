@@ -1,3 +1,5 @@
+import { categoriasOrdenadas } from '@/lib/categorias-vista';
+import { normalizarNombreCat } from '@/lib/limpiar-categorias';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Search, Plus, Package, ArrowLeft, Edit2, X, Save, Zap, Mic } from 'lucide-react';
 import { CalculadoraRapida } from './CalculadoraRapida';
@@ -74,32 +76,22 @@ export function ProductCatalog({
         const counts: Record<string, number> = {};
         // 2026-11-22: un producto con categoría vacía o ya borrada cuenta en «Sin categoría»
         // (antes cada categoría borrada salía como mosaico propio: «Cocacola», «Ponys Malta»…)
-        const existentes = new Set(categorias.map(c => c.nombre.toLowerCase().trim()));
+        const existentes = new Set(categoriasOrdenadas(categorias).map(c => normalizarNombreCat(c.nombre)));
         productos.forEach(p => {
-            const k = (p.categoria || '').toLowerCase().trim();
-            const key = existentes.has(k) ? k : SIN_CATEGORIA_POS.toLowerCase();
+            const k = normalizarNombreCat(p.categoria);
+            const key = existentes.has(k) ? k : normalizarNombreCat(SIN_CATEGORIA_POS);
             counts[key] = (counts[key] || 0) + 1;
         });
         return counts;
     }, [productos, categorias]);
 
     const categoriasConProductos = useMemo(() => {
-        const vistas = new Set<string>();
-        
-        // Busca categorías conocidas, evitando duplicados por mayúsculas/espacios
-        const conocidas = categorias.filter(c => {
-            const key = c.nombre.toLowerCase().trim();
-            if (vistas.has(key)) return false; // Ya agregamos una categoría con este nombre normalizado
-            if ((productosPorCategoria[key] || 0) > 0) {
-                vistas.add(key);
-                return true;
-            }
-            return false;
-        });
+        // Misma lista que en Productos, solo las que tienen algo para vender
+        const conocidas = categoriasOrdenadas(categorias).filter(c => (productosPorCategoria[normalizarNombreCat(c.nombre)] || 0) > 0);
 
         // Los productos sin categoría válida van juntos en un solo mosaico «Sin categoría»
-        const keySin = SIN_CATEGORIA_POS.toLowerCase();
-        const sinCategoria = !vistas.has(keySin) && (productosPorCategoria[keySin] || 0) > 0
+        const keySin = normalizarNombreCat(SIN_CATEGORIA_POS);
+        const sinCategoria = !conocidas.some(c => normalizarNombreCat(c.nombre) === keySin) && (productosPorCategoria[keySin] || 0) > 0
             ? [{ id: 'sin-categoria', nombre: SIN_CATEGORIA_POS, color: '#6b7280', icono: '📦' } as Categoria]
             : [];
 
@@ -275,12 +267,12 @@ export function ProductCatalog({
                             >
                                 <span className="text-sm leading-none">{cat.icono || '📦'}</span>
                                 <span className="capitalize">{cat.nombre}</span>
-                                {productosPorCategoria[cat.nombre.toLowerCase().trim()] ? (
+                                {productosPorCategoria[normalizarNombreCat(cat.nombre)] ? (
                                     <span className={cn(
                                         "text-[10px] px-1.5 py-0.2 rounded-full font-bold",
                                         isSelected ? "bg-white/20 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-500"
                                     )}>
-                                        {productosPorCategoria[cat.nombre.toLowerCase().trim()]}
+                                        {productosPorCategoria[normalizarNombreCat(cat.nombre)]}
                                     </span>
                                 ) : null}
                             </button>
@@ -341,7 +333,7 @@ export function ProductCatalog({
                     <>
                         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-3">
                             {categoriasConProductos.map(cat => {
-                                const count = productosPorCategoria[cat.nombre.toLowerCase().trim()] || 0;
+                                const count = productosPorCategoria[normalizarNombreCat(cat.nombre)] || 0;
                                 return (
                                     <CategoriaAvatar
                                         key={cat.id}

@@ -268,7 +268,9 @@ describe('CONS-01 — Integridad del código fuente', () => {
 
   it('CONS-01c: Ventas.tsx comparación de categoría es lowercase', () => {
     const src = readSrc('pages/Ventas.tsx');
-    expect(src).toContain('selectedCategory.toLowerCase().trim()');
+    // Desde 2026-12-27 compara sin mayúsculas NI tildes, igual que Productos
+    expect(src).toContain('categoriaNorm(selectedCategory)');
+    expect(src).toContain('normalizarNombreCat');
   });
 
   it('CONS-01d: supabase-sync-bridge.ts tiene deleteProducto en DELETES', () => {
