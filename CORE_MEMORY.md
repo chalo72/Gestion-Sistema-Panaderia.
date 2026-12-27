@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Botón «Pagar» desde una caja (Claude)
+- Bóveda → «Pagar» (arriba o en cada caja): anota el gasto y descuenta la caja. Si no alcanza, otra completa; Principal y Helados no prestan.
+- Lógica en `src/lib/pagar-desde-caja.ts` (+ test), ventana en `components/boveda/PagarDesdeCaja.tsx`. La nómina NO se paga aquí (se paga en Nómina).
+- Pendiente: cuadrar todas las cajas en una sola pantalla.
+
 ## 2026-12-27 — Auditoría financiera y administrativa (Claude, solo lectura, NO se arregló nada)
 - Caja: la base vuelve a entrar a bóveda en cada cierre (`ControlCaja.tsx` ~1350/1423; no hay egreso al abrir); Nequi/tarjeta suman como efectivo (`useVentas.ts` ~354); abonos de fiados no mueven caja (`useFinanzas.ts` ~194-250); `CierreCajaModal` calcula esperado = ventas + base.
 - Compras de recepción: gasto sin `origenTipo` (no sale de caja, `App.tsx` ~923). No hay saldo por pagar a proveedores.

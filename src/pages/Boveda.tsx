@@ -21,12 +21,15 @@ import { cn } from '@/lib/utils';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { consultarAgente } from '@/constants/agentes';
 import { FlujoCajaProyector } from '@/components/boveda/FlujoCaja';
+import { PagarDesdeCaja } from '@/components/boveda/PagarDesdeCaja';
 import { hoyLocal } from '@/lib/fecha-local';
 
 export default function BovedaPage() {
   const { usuario } = useAuth();
   const [bovedas, setBovedas] = useState<Boveda[]>([]);
   const [movimientos, setMovimientos] = useState<MovimientoBoveda[]>([]);
+  // Caja desde la que se está pagando (null = ventana cerrada, '' = sin escoger)
+  const [pagarDesde, setPagarDesde] = useState<string | null>(null);
   
   // Modal states
   const [showNuevaBoveda, setShowNuevaBoveda] = useState(false);
@@ -354,6 +357,9 @@ export default function BovedaPage() {
             </div>
           </div>
           <div className="flex gap-2 flex-wrap sm:flex-nowrap overflow-x-auto no-scrollbar w-full sm:w-auto pb-1">
+            <Button onClick={() => setPagarDesde('')} className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 bg-rose-600 hover:bg-rose-700 text-white gap-2 shrink-0">
+              <TrendingDown className="w-4 h-4" /> Pagar
+            </Button>
             <Button onClick={handleExportarRespaldo} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-slate-200 text-slate-600 hover:bg-slate-50 gap-2 shrink-0">
               <Download className="w-4 h-4" /> Exportar
             </Button>
@@ -377,7 +383,7 @@ export default function BovedaPage() {
             <Button onClick={pedirAuditoriaIA} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-indigo-200 text-indigo-600 hover:bg-indigo-50 gap-2 shrink-0">
               <BrainCircuit className="w-4 h-4" /> Auditoría IA
             </Button>
-            <Button onClick={() => setShowConciliacion(true)} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-emerald-200 text-emerald-600 hover:bg-emerald-50 gap-2 shrink-0">
+            <Button onClick={() => setShowConciliacion(true)} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-emerald-200 !text-emerald-700 dark:!text-emerald-300 hover:bg-emerald-50 gap-2 shrink-0">
               <CheckCircle className="w-4 h-4" /> Conciliar
             </Button>
             <Button onClick={() => setShowNuevaBoveda(true)} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-indigo-200 text-indigo-600 hover:bg-indigo-50 shrink-0">
@@ -533,6 +539,12 @@ export default function BovedaPage() {
                               <p className="text-2xl font-black text-slate-700 dark:text-slate-200 tabular-nums">{formatCurrency(boveda.saldo)}</p>
                               <p className="text-[10px] text-slate-400 mt-0.5">Saldo en sistema</p>
                             </div>
+                            <button
+                              onClick={() => setPagarDesde(boveda.id)}
+                              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-[11px] font-black hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors active:scale-95"
+                            >
+                              <TrendingDown className="w-3.5 h-3.5" /> Pagar
+                            </button>
                             <button
                               onClick={() => setEditandoSaldo(p => ({ ...p, [boveda.id]: String(boveda.saldo) }))}
                               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 text-[11px] font-black hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors active:scale-95"
@@ -768,6 +780,15 @@ export default function BovedaPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <PagarDesdeCaja
+        cajaId={pagarDesde}
+        bovedas={bovedas}
+        usuarioId={usuario?.id || 'sistema'}
+        usuarioNombre={usuario?.nombre || 'Administrador'}
+        onCerrar={() => setPagarDesde(null)}
+        onPagado={loadData}
+      />
 
       {/* MODAL CONCILIACIÓN */}
       <Dialog open={showConciliacion} onOpenChange={setShowConciliacion}>
