@@ -34,6 +34,17 @@ const normalizar = (s: string) =>
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
 
+/** "Caja Principal" = "Principal" = "Caja Fuerte Principal"; "Mecatos" = "MECATO". */
+const claveCaja = (s: string) =>
+    normalizar(s)
+        .split(/\s+/)
+        .filter((p) => p && p !== 'caja' && p !== 'fuerte')
+        .map((p) => (p.length > 3 ? p.replace(/s$/, '') : p))
+        .join(' ');
+
+/** Cajas cuyo nombre contiene el de otra: nunca se emparejan por coincidencia parcial. */
+const CAJAS_APARTE = [claveCaja('Tortas Especiales')];
+
 /** Busca bóveda por nombre (exacto o contiene) o la crea. */
 export const resolverBovedaPorNombre = (
     nombre: string,
@@ -44,9 +55,12 @@ export const resolverBovedaPorNombre = (
     if (!clave) {
         throw new Error('Nombre de caja vacío');
     }
-    const exacta = lista.find((b) => normalizar(b.nombre) === clave);
+    const exacta =
+        lista.find((b) => normalizar(b.nombre) === clave) ||
+        lista.find((b) => claveCaja(b.nombre) === claveCaja(nombre));
     if (exacta) return exacta;
     const parcial = lista.find((b) => {
+        if (CAJAS_APARTE.includes(claveCaja(b.nombre))) return false;
         const bn = normalizar(b.nombre);
         return bn.includes(clave) || clave.includes(bn);
     });
@@ -78,6 +92,35 @@ export const syncIngresoPosABoveda = (params: {
         tipo: 'Ingreso',
         usuarioResponsable: params.usuario,
         metodoPago: params.metodoPago || 'Efectivo',
+    });
+};
+
+/**
+ * Cierre o entrega de turno: la plata va a la bóveda de SU caja, no a la Principal.
+ * Solo empareja el mismo nombre (nunca parcial); si no existe la crea.
+ */
+export const syncCierreCajaABoveda = (params: {
+    nombreCaja?: string;
+    monto: number;
+    motivo: string;
+    usuario: string;
+}): void => {
+    const monto = Math.round((Number(params.monto) || 0) * 100) / 100;
+    if (monto <= 0) return;
+
+    const nombre = (params.nombreCaja || '').trim();
+    const clave = claveCaja(nombre) || claveCaja('Principal');
+    const boveda =
+        getBovedas().find((b) => claveCaja(b.nombre) === clave) ||
+        addBoveda({ nombre: nombre || 'Principal', tipo: 'Caja Fuerte' });
+
+    addMovimientoBoveda({
+        bovedaDestinoId: boveda.id,
+        monto,
+        motivo: params.motivo,
+        tipo: 'Ingreso',
+        usuarioResponsable: params.usuario,
+        metodoPago: 'Efectivo',
     });
 };
 

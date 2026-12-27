@@ -1347,16 +1347,14 @@ export function ControlCaja({
         try {
             await db.updateSesionCaja(updated);
             
-            // ── NUEVO: Enviar dinero a la Bóveda Principal ──
+            // Cada caja a su propia bóveda
             if (montoCierre > 0) {
-                const { addMovimientoBoveda } = await import('@/lib/boveda-store');
-                addMovimientoBoveda({
-                    bovedaDestinoId: 'boveda-principal',
+                const { syncCierreCajaABoveda } = await import('@/lib/boveda-pos-sync');
+                syncCierreCajaABoveda({
+                    nombreCaja: caja.cajaNombre,
                     monto: montoCierre,
                     motivo: `Entrega de Turno: ${caja.cajaNombre || 'Caja'} (${caja.vendedoraNombre || 'Vendedora'})`,
-                    tipo: 'Ingreso',
-                    usuarioResponsable: caja.vendedoraNombre || 'Sistema',
-                    metodoPago: 'Efectivo'
+                    usuario: caja.vendedoraNombre || 'Sistema',
                 });
             }
 
@@ -1418,16 +1416,14 @@ export function ControlCaja({
                     fechaCierre: ahora,
                 });
 
-                // ── NUEVO: Enviar dinero a la Bóveda Principal ──
+                // Cada caja a su propia bóveda
                 if (cierre.montoCierre > 0) {
-                    const { addMovimientoBoveda } = await import('@/lib/boveda-store');
-                    addMovimientoBoveda({
-                        bovedaDestinoId: 'boveda-principal',
+                    const { syncCierreCajaABoveda } = await import('@/lib/boveda-pos-sync');
+                    syncCierreCajaABoveda({
+                        nombreCaja: caja.cajaNombre,
                         monto: cierre.montoCierre,
                         motivo: `Cierre Jornada: ${caja.cajaNombre || 'Caja'} (${caja.vendedoraNombre || 'Vendedora'})`,
-                        tipo: 'Ingreso',
-                        usuarioResponsable: caja.vendedoraNombre || 'Sistema',
-                        metodoPago: 'Efectivo'
+                        usuario: caja.vendedoraNombre || 'Sistema',
                     });
                 }
 

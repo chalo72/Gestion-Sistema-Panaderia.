@@ -1,6 +1,15 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Auditoría financiera y administrativa (Claude, solo lectura, NO se arregló nada)
+- Caja: la base vuelve a entrar a bóveda en cada cierre (`ControlCaja.tsx` ~1350/1423; no hay egreso al abrir); Nequi/tarjeta suman como efectivo (`useVentas.ts` ~354); abonos de fiados no mueven caja (`useFinanzas.ts` ~194-250); `CierreCajaModal` calcula esperado = ventas + base.
+- Compras de recepción: gasto sin `origenTipo` (no sale de caja, `App.tsx` ~923). No hay saldo por pagar a proveedores.
+- Reportes: ventas en UTC (de 7 p. m. en adelante cambian de día); nómina se guarda `'nomina'` y se busca `'Nómina'`; porcentajes fijos en `FinancialDashboard.tsx`.
+- Supabase «Gestion Panaderia» seguía INACTIVE: no se revisaron datos reales.
+- Cualquier arreglo necesita decisión de Gonzalo y AUTORIZO en los protegidos.
+- **Arreglado (AUTORIZO de Gonzalo):** Entrega de turno, Cierre de jornada y cierre automático depositan en la bóveda de SU caja (`syncCierreCajaABoveda` en `lib/boveda-pos-sync.ts`), ya no todo en Principal. «Tortas» y «Tortas Especiales» no se mezclan. Lo que ya cayó en Principal NO se movió.
+- Cómo trabaja Gonzalo: cada caja paga lo suyo; Principal y Helados no se juntan para cubrir otras. Siguiente propuesta: pagar desde una caja en un paso y cuadrar todas en una pantalla.
+
 ## 2026-12-27 — Categorías: una sola regla y botón «Revisar categoría» (Claude)
 - `src/lib/categorias-vista.ts`: Productos, editor de proveedor y POS muestran las categorías igual (alfabéticas, sin tildes repetidas ni recetas).
 - `src/lib/revisar-categorias.ts` + `RevisarCategorias.tsx` (en Productos): señala sospechosos; solo cambia si la persona lo toca. «Está bien así» se guarda en ese aparato.
