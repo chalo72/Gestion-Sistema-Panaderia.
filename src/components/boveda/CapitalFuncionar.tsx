@@ -6,15 +6,17 @@ import { Input } from '@/components/ui/input';
 import { db } from '@/lib/database';
 import { getCompromisos } from '@/lib/finanzas-personales';
 import { generateUUID } from '@/lib/safe-utils';
+import { hoyLocal } from '@/lib/fecha-local';
 import {
-    cajaQuePaga, calcularCapital, fijosQuincena, GASTOS_SUGERIDOS, porQuincena, guardarCapital, leerCapital, nominaQuincena,
+    cajaQuePaga, calcularCapital, fijosQuincena, GASTOS_SUGERIDOS, porQuincena, pagadoPorProveedor, type PagadoProveedor, guardarCapital, leerCapital, nominaQuincena,
     type CapitalGuardado, type GastoQuincena,
 } from '@/lib/capital-funcionar';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const escrito = (n?: number) => (n === undefined ? '' : n.toLocaleString('es-CO'));
 
-export function CapitalFuncionar({ bovedas, formatCurrency }: {
+export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
+    onPagar: () => void;
     bovedas: { id: string; nombre: string; saldo: number }[];
     formatCurrency: (v: number) => string;
 }) {
@@ -22,12 +24,23 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
     const [nominaAuto, setNominaAuto] = useState(0);
     const [abierto, setAbierto] = useState(false);
     const [proveedores, setProveedores] = useState<string[]>([]);
+    const [pagado, setPagado] = useState<PagadoProveedor[]>([]);
 
     useEffect(() => {
         db.getAllTrabajadores().then((l) => setNominaAuto(nominaQuincena(l as never))).catch(() => {});
         db.getAllProveedores()
-            .then((l) => setProveedores([...new Set(l.map((p) => p.nombre.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))))
+            .then((l) => setProveedores([...new Set((l as { nombre: string }[]).map((p) => p.nombre.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))))
             .catch(() => {});
+    }, []);
+
+    // Se vuelve a calcular cada vez que se guarda un pago.
+    useEffect(() => {
+        const cargar = () => Promise.all([db.getAllGastos(), db.getAllProveedores()])
+            .then(([g, p]) => setPagado(pagadoPorProveedor(g as never, p as never, hoyLocal())))
+            .catch(() => {});
+        cargar();
+        window.addEventListener('nexus-realtime-change', cargar);
+        return () => window.removeEventListener('nexus-realtime-change', cargar);
     }, []);
 
     const fijosAuto = fijosQuincena(getCompromisos());
@@ -82,8 +95,30 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
                     </p>
                 ))}
 
+                <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">
+                    Llegó y pagué
+                </Button>
+
                 {abierto && (
                     <div className="space-y-4">
+                        <div className="space-y-1">
+                            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Lo que has pagado de verdad (últimas 8 semanas)</p>
+                            {pagado.length === 0 && (
+                                <p className="text-xs text-slate-500">Todavía no hay pagos con proveedor. Anota cada uno con «Llegó y pagué».</p>
+                            )}
+                            {pagado.map((p) => (
+                                <div key={p.id} className="flex justify-between gap-2 text-sm border-b border-slate-100 dark:border-slate-800 py-1">
+                                    <span className="min-w-0">
+                                        <span className="block font-bold truncate">{p.nombre}</span>
+                                        <span className="block text-xs text-slate-500">{formatCurrency(p.total)} en {p.pagos} {p.pagos === 1 ? 'pago' : 'pagos'}</span>
+                                    </span>
+                                    {p.porSemana === null
+                                        ? <span className="text-xs text-slate-500 shrink-0">falta otro pago</span>
+                                        : <span className="font-black shrink-0">{formatCurrency(p.porSemana)} / semana</span>}
+                                </div>
+                            ))}
+                        </div>
+
                         <div className="grid sm:grid-cols-2 gap-3">
                             {([['nomina', 'Nómina (quincena)', nominaAuto], ['fijos', 'Arriendo, servicios y cuotas', fijosAuto]] as const).map(([clave, titulo, auto]) => (
                                 <label key={clave} className="text-xs font-bold text-slate-600 dark:text-slate-300">

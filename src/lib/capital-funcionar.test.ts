@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 
-import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, porQuincena } from './capital-funcionar';
+import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, pagadoPorProveedor, porQuincena } from './capital-funcionar';
 
 describe('capital para funcionar', () => {
     it('toma media nómina y medio mes de fijos, sin inactivos ni repetidos', () => {
@@ -26,6 +26,18 @@ describe('capital para funcionar', () => {
     it('lleva cada pago a la quincena', () => {
         expect([porQuincena({ monto: 100000, cada: 'semana' }), porQuincena({ monto: 100000 }), porQuincena({ monto: 100000, cada: 'mes' })])
             .toEqual([200000, 100000, 50000]);
+    });
+
+    it('saca el promedio semanal de lo pagado de verdad', () => {
+        const g = (monto: number, fecha: string, estado = 'pagado') => ({ proveedorId: 'a', monto, fecha, estado });
+        const r = pagadoPorProveedor(
+            [g(1000000, '2026-12-28'), g(1000000, '2026-12-14'), g(999, '2026-10-01'), g(999, '2026-12-20', 'anulado')],
+            [{ id: 'a', nombre: 'Coca-Cola' }],
+            '2026-12-28',
+        );
+        expect(r).toEqual([{ id: 'a', nombre: 'Coca-Cola', pagos: 2, total: 2000000, porSemana: 500000 }]);
+        expect(pagadoPorProveedor([g(1000000, '2026-12-28')], [], '2026-12-28')[0].porSemana).toBeNull();
+        expect(pagadoPorProveedor([g(100000, '2026-12-28'), g(100000, '2026-12-27')], [], '2026-12-28')[0].porSemana).toBeNull();
     });
 
     it('avisa lo que falta anotar', () => {
