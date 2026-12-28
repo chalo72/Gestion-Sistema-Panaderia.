@@ -7,7 +7,9 @@ import { db } from '@/lib/database';
 import type { Boveda } from '@/lib/boveda-store';
 import { cajasQuePrestan, pagarDesdeCaja } from '@/lib/pagar-desde-caja';
 import { formatCurrency } from '@/lib/utils';
-import type { GastoCategoria } from '@/types';
+import { pagoParecido } from '@/lib/capital-funcionar';
+import { hoyLocal } from '@/lib/fecha-local';
+import type { Gasto, GastoCategoria } from '@/types';
 
 // Nómina no está: se paga en el módulo Nómina, que ya la descuenta y la anota.
 const CATEGORIAS: GastoCategoria[] = ['Materia Prima', 'Servicios', 'Arriendo', 'Mantenimiento', 'Familia', 'Otros'];
@@ -33,6 +35,7 @@ export function PagarDesdeCaja({ cajaId, bovedas, usuarioId, usuarioNombre, onCe
     const [prestaId, setPrestaId] = useState('');
     const [proveedores, setProveedores] = useState<{ id: string; nombre: string }[]>([]);
     const [guardando, setGuardando] = useState(false);
+    const [gastos, setGastos] = useState<Gasto[]>([]);
     const abierta = cajaId !== null;
 
     useEffect(() => {
@@ -42,6 +45,7 @@ export function PagarDesdeCaja({ cajaId, bovedas, usuarioId, usuarioNombre, onCe
         setConcepto('');
         setProveedorId('');
         setPrestaId('');
+        db.getAllGastos().then((l) => setGastos(l as Gasto[])).catch(() => setGastos([]));
         db.getAllProveedores()
             .then((l) => setProveedores((l as { id: string; nombre: string }[]).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)))))
             .catch(() => setProveedores([]));
@@ -52,6 +56,8 @@ export function PagarDesdeCaja({ cajaId, bovedas, usuarioId, usuarioNombre, onCe
     const prestan = faltante > 0 ? cajasQuePrestan(bovedas, caja, faltante) : [];
     const nombreProveedor = proveedores.find((p) => p.id === proveedorId)?.nombre;
     const conceptoFinal = concepto.trim() || (nombreProveedor ? `Pago a ${nombreProveedor}` : '');
+
+    const repetido = pagoParecido(gastos, proveedorId, monto, hoyLocal());
 
     const pagar = async () => {
         if (guardando) return;
@@ -128,8 +134,14 @@ export function PagarDesdeCaja({ cajaId, bovedas, usuarioId, usuarioNombre, onCe
                             </select>
                         </label>
                     )}
+                    {repetido && (
+                        <p role="alert" className="rounded-xl bg-amber-100 dark:bg-amber-900/40 p-3 text-sm font-bold text-amber-800 dark:text-amber-300">
+                            Ojo: ya está anotado {formatCurrency(repetido.monto)} el {repetido.fecha.slice(0, 10)} («{repetido.descripcion}»).
+                            Si es el mismo pago, no lo anote otra vez.
+                        </p>
+                    )}
                     <Button onClick={pagar} disabled={guardando} className="w-full h-12 rounded-xl font-black uppercase">
-                        {guardando ? 'Guardando…' : 'Pagar'}
+                        {guardando ? 'Guardando…' : repetido ? 'Pagar de todas formas' : 'Pagar'}
                     </Button>
                 </div>
             </DialogContent>

@@ -6,45 +6,55 @@ import { Input } from '@/components/ui/input';
 import { db } from '@/lib/database';
 import { getCompromisos } from '@/lib/finanzas-personales';
 import { generateUUID } from '@/lib/safe-utils';
+import { corregirPago } from '@/lib/corregir-pago';
+import { toast } from 'sonner';
 import { hoyLocal } from '@/lib/fecha-local';
 import {
-    cajaQuePaga, calcularCapital, fijosQuincena, GASTOS_SUGERIDOS, porQuincena, pagadoPorProveedor, type PagadoProveedor, guardarCapital, leerCapital, nominaQuincena,
-    type CapitalGuardado, type GastoQuincena,
+    cajaQuePaga, calcularCapital, fijosDeGastos, fijosQuincena, GASTOS_SUGERIDOS, guardarCapital, leerCapital,
+    mismoNombre, nominaQuincena, pagadoPorProveedor, pagosDeProveedores, porQuincena,
+    type CapitalGuardado, type GastoQuincena, type Pago,
 } from '@/lib/capital-funcionar';
+import type { Gasto } from '@/types';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const escrito = (n?: number) => (n === undefined ? '' : n.toLocaleString('es-CO'));
 
-export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
+export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, usuario }: {
     onPagar: () => void;
+    onCambio: () => void;
+    usuario: string;
     bovedas: { id: string; nombre: string; saldo: number }[];
     formatCurrency: (v: number) => string;
 }) {
     const [datos, setDatos] = useState<CapitalGuardado>(leerCapital);
     const [nominaAuto, setNominaAuto] = useState(0);
     const [abierto, setAbierto] = useState(false);
-    const [proveedores, setProveedores] = useState<string[]>([]);
-    const [pagado, setPagado] = useState<PagadoProveedor[]>([]);
+    const [proveedores, setProveedores] = useState<{ id: string; nombre: string }[]>([]);
+    const [gastos, setGastos] = useState<Gasto[]>([]);
+    const [pagos, setPagos] = useState<Pago[]>([]);
+    const [verPagos, setVerPagos] = useState('');
+    const [verTodos, setVerTodos] = useState(false);
 
+    // Se vuelve a leer cada vez que se guarda un pago o una factura.
     useEffect(() => {
-        db.getAllTrabajadores().then((l) => setNominaAuto(nominaQuincena(l as never))).catch(() => {});
-        db.getAllProveedores()
-            .then((l) => setProveedores([...new Set((l as { nombre: string }[]).map((p) => p.nombre.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))))
-            .catch(() => {});
-    }, []);
-
-    // Se vuelve a calcular cada vez que se guarda un pago.
-    useEffect(() => {
-        const cargar = () => Promise.all([db.getAllGastos(), db.getAllProveedores()])
-            .then(([g, p]) => setPagado(pagadoPorProveedor(g as never, p as never, hoyLocal())))
-            .catch(() => {});
+        const cargar = () => {
+            db.getAllTrabajadores().then((l) => setNominaAuto(nominaQuincena(l as never))).catch(() => {});
+            Promise.all([db.getAllProveedores(), db.getAllGastos(), db.getAllRecepciones()])
+                .then(([p, g, r]) => {
+                    setProveedores(p as never);
+                    setGastos(g as Gasto[]);
+                    setPagos(pagosDeProveedores(g as never, r as never));
+                })
+                .catch(() => {});
+        };
         cargar();
         window.addEventListener('nexus-realtime-change', cargar);
         return () => window.removeEventListener('nexus-realtime-change', cargar);
     }, []);
 
-    const fijosAuto = fijosQuincena(getCompromisos());
-    const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas });
+    const fijosAuto = fijosQuincena(getCompromisos()) || fijosDeGastos(gastos, hoyLocal());
+    const promedios = pagadoPorProveedor(pagos, proveedores, hoyLocal());
+    const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas, promedios });
 
     const cambiar = (nuevo: CapitalGuardado) => { setDatos(nuevo); guardarCapital(nuevo); };
     const cambiarFila = (id: string, cambio: Partial<GastoQuincena>) =>
@@ -52,7 +62,58 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
 
     const agregar = (concepto: string) =>
         cambiar({ ...datos, filas: [...datos.filas, { id: generateUUID(), concepto, monto: 0, caja: cajaQuePaga(concepto, bovedas) }] });
-    const sinPoner = (nombre: string) => !datos.filas.some((f) => f.concepto.toLowerCase() === nombre.toLowerCase());
+    const sinPoner = (nombre: string) => !datos.filas.some((f) => mismoNombre(f.concepto, nombre));
+    const esProveedor = (concepto: string) => proveedores.some((p) => mismoNombre(p.nombre, concepto));
+
+    // Escribir en un proveedor crea su fila; borrarlo vuelve al promedio de la app.
+    const escribirProveedor = (nombre: string, texto: string) => {
+        const fila = datos.filas.find((f) => mismoNombre(f.concepto, nombre));
+        const otras = datos.filas.filter((f) => f !== fila);
+        const monto = num(texto);
+        cambiar({ ...datos, filas: monto ? [...otras, { ...(fila || { id: generateUUID(), concepto: nombre, caja: cajaQuePaga(nombre, bovedas) }), monto }] : otras });
+    };
+
+    const corregir = async (pago: Pago, texto: string) => {
+        const gasto = gastos.find((g) => g.id === pago.id);
+        const monto = num(texto);
+        if (!gasto || !monto || monto === gasto.monto) return;
+        if (!window.confirm(`Cambiar ${formatCurrency(gasto.monto)} por ${formatCurrency(monto)}. Si salió de la bóveda, el saldo se ajusta. ¿Cambiar?`)) return;
+        try {
+            await corregirPago(gasto as never, monto, usuario);
+            toast.success('Pago corregido');
+            onCambio();
+        } catch {
+            toast.error('No se pudo corregir el pago');
+        }
+    };
+
+    const selectCorto = 'w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm';
+    const selects = (f: GastoQuincena) => (
+        <div className="grid grid-cols-2 gap-2">
+            <select className={selectCorto} aria-label="Cada cuánto se paga" value={f.cada || 'quincena'} onChange={(e) => cambiarFila(f.id, { cada: e.target.value as GastoQuincena['cada'] })}>
+                <option value="semana">Cada semana</option>
+                <option value="quincena">Cada quincena</option>
+                <option value="mes">Cada mes</option>
+            </select>
+            <select className={selectCorto} aria-label="Caja que paga" value={f.caja} onChange={(e) => cambiarFila(f.id, { caja: e.target.value })}>
+                {!bovedas.some((b) => b.nombre === f.caja) && <option value={f.caja}>{f.caja}</option>}
+                {bovedas.map((b) => <option key={b.id} value={b.nombre}>{b.nombre}</option>)}
+            </select>
+        </div>
+    );
+
+    // Todos los proveedores del sistema; primero los que ya tienen plata anotada.
+    const conDatos = proveedores
+        .map((p) => {
+            const fila = datos.filas.find((f) => mismoNombre(f.concepto, p.nombre));
+            const promedio = promedios.find((x) => x.id === p.id);
+            const suyos = pagos.filter((x) => x.proveedorId === p.id);
+            const quincena = fila ? porQuincena(fila) : (promedio?.porSemana || 0) * 2;
+            return { ...p, fila, promedio, suyos, quincena };
+        })
+        .sort((a, b) => b.quincena - a.quincena || b.suyos.length - a.suyos.length || a.nombre.localeCompare(b.nombre, 'es'));
+    const sinNada = conDatos.filter((p) => !p.fila && !p.suyos.length).length;
+    const visibles = verTodos ? conDatos : conDatos.filter((p) => p.fila || p.suyos.length);
 
     const cifra = (titulo: string, valor: number, color = 'text-slate-900 dark:text-white') => (
         <div className="min-w-0 flex sm:block items-baseline justify-between gap-2">
@@ -101,24 +162,6 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
 
                 {abierto && (
                     <div className="space-y-4">
-                        <div className="space-y-1">
-                            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Lo que has pagado de verdad (últimas 8 semanas)</p>
-                            {pagado.length === 0 && (
-                                <p className="text-xs text-slate-500">Todavía no hay pagos con proveedor. Anota cada uno con «Llegó y pagué».</p>
-                            )}
-                            {pagado.map((p) => (
-                                <div key={p.id} className="flex justify-between gap-2 text-sm border-b border-slate-100 dark:border-slate-800 py-1">
-                                    <span className="min-w-0">
-                                        <span className="block font-bold truncate">{p.nombre}</span>
-                                        <span className="block text-xs text-slate-500">{formatCurrency(p.total)} en {p.pagos} {p.pagos === 1 ? 'pago' : 'pagos'}</span>
-                                    </span>
-                                    {p.porSemana === null
-                                        ? <span className="text-xs text-slate-500 shrink-0">falta otro pago</span>
-                                        : <span className="font-black shrink-0">{formatCurrency(p.porSemana)} / semana</span>}
-                                </div>
-                            ))}
-                        </div>
-
                         <div className="grid sm:grid-cols-2 gap-3">
                             {([['nomina', 'Nómina (quincena)', nominaAuto], ['fijos', 'Arriendo, servicios y cuotas', fijosAuto]] as const).map(([clave, titulo, auto]) => (
                                 <label key={clave} className="text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -135,31 +178,70 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
                             ))}
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-3">
                             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                                Proveedores, insumos y demás: cuánto pagas cada vez, cada cuánto y de qué caja
+                                Proveedores ({proveedores.length}): lo que la app promedia. Escribe encima para corregirlo.
                             </p>
-                            {datos.filas.map((f) => (
-                                <div key={f.id} className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[2fr_1fr_1fr_1fr_2.5rem] gap-2">
-                                    <Input className={campo} aria-label="Qué es" placeholder="Harina, gaseosas, helados, colchón…" value={f.concepto} onChange={(e) => cambiarFila(f.id, { concepto: e.target.value })} />
-                                    <Button variant="ghost" size="icon" aria-label="Quitar" className="sm:order-last" onClick={() => cambiar({ ...datos, filas: datos.filas.filter((x) => x.id !== f.id) })}>
-                                        <Trash2 className="w-4 h-4" />
-                                    </Button>
-                                    <Input className={`${campo} col-span-2 sm:col-span-1`} aria-label="Cuánto" inputMode="numeric" placeholder="Cuánto" value={escrito(f.monto || undefined)} onChange={(e) => cambiarFila(f.id, { monto: num(e.target.value) })} />
-                                    <select className="col-span-2 sm:col-span-1 w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Cada cuánto se paga" value={f.cada || 'quincena'} onChange={(e) => cambiarFila(f.id, { cada: e.target.value as GastoQuincena['cada'] })}>
-                                        <option value="semana">Cada semana</option>
-                                        <option value="quincena">Cada quincena</option>
-                                        <option value="mes">Cada mes</option>
-                                    </select>
-                                    <select className="col-span-2 sm:col-span-1 w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Caja que paga" value={f.caja} onChange={(e) => cambiarFila(f.id, { caja: e.target.value })}>
-                                        {!bovedas.some((b) => b.nombre === f.caja) && <option value={f.caja}>{f.caja}</option>}
-                                        {bovedas.map((b) => <option key={b.id} value={b.nombre}>{b.nombre}</option>)}
-                                    </select>
-                                    {f.monto > 0 && (
-                                        <p className="col-span-full text-xs text-slate-500">
-                                            Promedio por semana: {formatCurrency(Math.round(porQuincena(f) / 2))}
-                                        </p>
+                            {visibles.map((p) => (
+                                <div key={p.id} className="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                                    <div className="flex justify-between gap-2 text-sm">
+                                        <span className="font-black min-w-0 truncate">{p.nombre}</span>
+                                        <span className="shrink-0 text-xs text-slate-500">
+                                            {p.quincena ? `${formatCurrency(Math.round(p.quincena / 2))} / semana` : p.suyos.length ? 'falta otro pago' : 'sin pagos'}
+                                        </span>
+                                    </div>
+                                    <Input
+                                        className={campo}
+                                        inputMode="numeric"
+                                        aria-label={`Cuánto pagas a ${p.nombre}`}
+                                        placeholder={p.quincena && !p.fila ? `${escrito(p.quincena)} por quincena (app)` : 'Cuánto pagas cada vez'}
+                                        value={escrito(p.fila?.monto || undefined)}
+                                        onChange={(e) => escribirProveedor(p.nombre, e.target.value)}
+                                    />
+                                    {p.fila && selects(p.fila)}
+                                    {p.suyos.length > 0 && (
+                                        <button type="button" className="text-xs font-bold underline text-slate-600 dark:text-slate-300" onClick={() => setVerPagos(verPagos === p.id ? '' : p.id)}>
+                                            {verPagos === p.id ? 'Ocultar pagos' : `Ver pagos por fecha (${p.suyos.length})`}
+                                        </button>
                                     )}
+                                    {verPagos === p.id && p.suyos.slice(0, 20).map((x) => (
+                                        <div key={x.id} className="grid grid-cols-[6rem_1fr] items-center gap-2 text-sm">
+                                            <span className="text-xs text-slate-500">{x.fecha.slice(0, 10)}</span>
+                                            {x.origen === 'gasto' ? (
+                                                <Input
+                                                    key={x.monto}
+                                                    className={campo}
+                                                    inputMode="numeric"
+                                                    aria-label={`Pago del ${x.fecha.slice(0, 10)}`}
+                                                    defaultValue={escrito(x.monto)}
+                                                    onBlur={(e) => { const t = e.target; corregir(x, t.value).finally(() => { t.value = escrito(x.monto); }); }}
+                                                />
+                                            ) : (
+                                                <span className="font-bold">{formatCurrency(x.monto)} <span className="text-xs font-normal text-slate-500">(factura: se corrige en Recibir)</span></span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            ))}
+                            {sinNada > 0 && (
+                                <Button variant="outline" size="sm" className="w-full rounded-xl text-xs font-black" onClick={() => setVerTodos(!verTodos)}>
+                                    {verTodos ? 'Ocultar los que no tienen pagos' : `Ver los ${sinNada} sin pagos anotados`}
+                                </Button>
+                            )}
+                        </div>
+
+                        <div className="space-y-2">
+                            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Otros gastos (no son de un proveedor)</p>
+                            {datos.filas.filter((f) => !esProveedor(f.concepto)).map((f) => (
+                                <div key={f.id} className="space-y-2">
+                                    <div className="grid grid-cols-[1fr_2.5rem] gap-2">
+                                        <Input className={campo} aria-label="Qué es" placeholder="Qué es" value={f.concepto} onChange={(e) => cambiarFila(f.id, { concepto: e.target.value })} />
+                                        <Button variant="ghost" size="icon" aria-label="Quitar" onClick={() => cambiar({ ...datos, filas: datos.filas.filter((x) => x.id !== f.id) })}>
+                                            <Trash2 className="w-4 h-4" />
+                                        </Button>
+                                    </div>
+                                    <Input className={campo} aria-label="Cuánto" inputMode="numeric" placeholder="Cuánto" value={escrito(f.monto || undefined)} onChange={(e) => cambiarFila(f.id, { monto: num(e.target.value) })} />
+                                    {selects(f)}
                                 </div>
                             ))}
                             <div className="flex flex-wrap gap-2">
@@ -168,12 +250,6 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
                                 ))}
                                 <Button variant="outline" size="sm" className="rounded-full text-xs font-black" onClick={() => agregar('')}>+ Otro gasto</Button>
                             </div>
-                            {proveedores.length > 0 && (
-                                <select className="w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Agregar un proveedor" value="" onChange={(e) => e.target.value && agregar(e.target.value)}>
-                                    <option value="">+ Agregar un proveedor…</option>
-                                    {proveedores.filter(sinPoner).map((p) => <option key={p} value={p}>{p}</option>)}
-                                </select>
-                            )}
                         </div>
 
                         {r.cajas.length > 0 && (
