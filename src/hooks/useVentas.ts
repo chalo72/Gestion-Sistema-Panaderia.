@@ -93,7 +93,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         const horaApertura = new Date(yaAbierta.fechaApertura).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
         const entradasViejas = (yaAbierta.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
         const salidasViejas = (yaAbierta.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-        const esperadoViejo = (yaAbierta.montoApertura || 0) + efectivoDeCaja(yaAbierta, ventas) + entradasViejas - salidasViejas;
+        const esperadoViejo = (yaAbierta.montoApertura || 0) + efectivoDeCaja(yaAbierta, (await db.getAllVentas()) as Venta[]) + entradasViejas - salidasViejas;
         const seguirUsando = window.confirm(
           `⚠️ ${extras.cajaNombre} ya tiene un turno abierto desde las ${horaApertura} (${yaAbierta.vendedoraNombre || 'sin nombre'}).\n\n` +
           `Aceptar = seguir usando ese turno que ya está abierto.\n` +
@@ -171,6 +171,8 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
       throw new Error('No se pudo cerrar la caja: ' + detalle + '. NO se guardo nada. Recarga la lista de cajas y reintenta.');
     }
     const hayVentaManual = Number.isFinite(ventasManual) && (ventasManual as number) > 0;
+    // Recién leídas de la base: la lista en memoria puede no traer lo vendido en otro equipo.
+    const ventasAlCerrar = (await db.getAllVentas()) as Venta[];
     const sesion: CajaSesion = {
       ...target,
       fechaCierre: new Date().toISOString(),
@@ -180,7 +182,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         totalVentas: ventasManual as number,
         totalVentasEfectivo: ventasManual as number,
         ventasManualIngresadas: true,
-      } : { totalVentasEfectivo: efectivoDeCaja(target, ventas) }),
+      } : { totalVentasEfectivo: efectivoDeCaja(target, ventasAlCerrar) }),
       ...(nota ? { observaciones: nota } : {}),
     };
     await db.updateSesionCaja(sesion as any);
@@ -192,7 +194,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     // Generar cuadre de seguridad automáticamente
     try {
       // Separar lo que de verdad entró en billetes de lo pagado por Nequi/transferencia/tarjeta.
-      // totalVentasEfectivo suma todo lo que no es crédito, y eso daba faltantes falsos.
+      // Nequi, transferencia y tarjeta no están en el cajón.
       const ventasCaja = ventas.filter(v => v.cajaId === target.id);
       const sumar = (pred: (m: string) => boolean) => ventasCaja
         .filter(v => pred(v.metodoPago)).reduce((acc, v) => acc + (Number(v.total) || 0), 0);

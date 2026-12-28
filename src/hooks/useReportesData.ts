@@ -1085,7 +1085,7 @@ export function useReportesData(props: ReportesProps) {
         sesionesCaja.forEach(c => {
             if (c.eventoEspecial && c.eventoEspecial !== 'Ninguno') {
                 if (!stats[c.eventoEspecial]) stats[c.eventoEspecial] = { total: 0, dias: new Set() };
-                stats[c.eventoEspecial].total += (c.totalVentasEfectivo || 0) + (c.totalCreditos || 0);
+                stats[c.eventoEspecial].total += c.totalVentas || (c.totalVentasEfectivo || 0) + (c.totalCreditos || 0);
                 stats[c.eventoEspecial].dias.add(c.fechaApertura.slice(0, 10));
             }
         });

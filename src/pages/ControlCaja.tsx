@@ -1665,7 +1665,7 @@ export function ControlCaja({
                                 <div className="text-4xl font-black tracking-tight mt-0.5 tabular-nums">
                                     {formatCurrency(
                                         (cajaActiva.montoApertura || 0) +
-                                        (cajaActiva.totalVentas || 0) +
+                                        efectivoDeCaja(cajaActiva, ventas) +
                                         (cajaActiva.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + (m.monto || 0), 0) -
                                         (cajaActiva.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + (m.monto || 0), 0)
                                     )}
