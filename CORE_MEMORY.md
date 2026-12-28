@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — «Llegó y pagué» (Claude)
+- Botón en «Mi capital» que abre «Pagar desde una caja»; promedio semanal real por proveedor (gastos pagados con proveedor, últimas 8 semanas).
+- Pendiente: por pagar (pedidos con fecha de llegada), utilidad y semáforo.
+
 ## 2026-12-28 — Proveedores y frecuencia en «Mi capital» (Claude)
 - Gastos de un toque (sugeridos y proveedores) con frecuencia semana/quincena/mes y promedio semanal.
 - Lógica que pide Gonzalo, sin construir aún: no registra pagos al recibir; contar pedidos/preventa por pagar al llegar, fijo vs variable, promedio semanal por proveedor, ganancia y «vamos bien o mal» con dónde mejorar.

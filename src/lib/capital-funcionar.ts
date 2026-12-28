@@ -101,3 +101,33 @@ export function calcularCapital(params: {
     const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);
     return { nomina, fijos, necesito, tengo, diferencia: tengo - necesito, faltan, cajas: [...cajas.values()] };
 }
+
+const SEMANAS_QUE_SE_MIRAN = 8;
+const dia = (fecha: string) => Date.parse(`${fecha.slice(0, 10)}T00:00:00Z`) / 86400000;
+
+export interface PagadoProveedor { nombre: string; pagos: number; total: number; semanas: number; porSemana: number }
+
+/** Lo que de verdad se ha pagado a cada proveedor en las últimas 8 semanas. */
+export function pagadoPorProveedor(
+    gastos: { proveedorId?: string; monto: number; fecha: string; estado: string }[],
+    proveedores: { id: string; nombre: string }[],
+    hoy: string,
+): PagadoProveedor[] {
+    const grupos = new Map<string, { pagos: number; total: number; primero: number }>();
+    for (const g of gastos) {
+        const hace = dia(hoy) - dia(g.fecha);
+        if (g.estado !== 'pagado' || !g.proveedorId || !(hace >= 0 && hace < SEMANAS_QUE_SE_MIRAN * 7)) continue;
+        const x = grupos.get(g.proveedorId) || { pagos: 0, total: 0, primero: 0 };
+        x.pagos += 1;
+        x.total += Number(g.monto) || 0;
+        x.primero = Math.max(x.primero, hace);
+        grupos.set(g.proveedorId, x);
+    }
+    return [...grupos]
+        .map(([id, x]) => {
+            const semanas = Math.floor(x.primero / 7) + 1;
+            const nombre = proveedores.find((p) => p.id === id)?.nombre || 'Proveedor borrado';
+            return { nombre, pagos: x.pagos, total: x.total, semanas, porSemana: Math.round(x.total / semanas) };
+        })
+        .sort((a, b) => b.porSemana - a.porSemana);
+}
