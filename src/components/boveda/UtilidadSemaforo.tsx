@@ -3,7 +3,7 @@ import { db } from '@/lib/database';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Pago } from '@/lib/capital-funcionar';
-import { calcularUtilidad, ventasPorDia, DIAS, DIAS_MINIMOS } from '@/lib/utilidad';
+import { calcularUtilidad, salidasSinAnotar, ventasPorDia, DIAS, DIAS_MINIMOS } from '@/lib/utilidad';
 import type { Gasto } from '@/types';
 
 const VEREDICTO = {
@@ -24,10 +24,15 @@ export function UtilidadSemaforo({ gastos, pagos, proveedores, debe, faltan, for
 }) {
     const [ventas, setVentas] = useState(() => new Map<number, number>());
 
+    const [sinAnotar, setSinAnotar] = useState(0);
+
     useEffect(() => {
         const cargar = () => {
             db.getAllSesionesCaja()
-                .then((c) => setVentas(ventasPorDia(c as never, getVentasDiarias())))
+                .then((c) => {
+                    setVentas(ventasPorDia(c as never, getVentasDiarias()));
+                    setSinAnotar(salidasSinAnotar(c as never, hoyLocal()));
+                })
                 .catch(() => {});
         };
         cargar();
@@ -62,6 +67,11 @@ export function UtilidadSemaforo({ gastos, pagos, proveedores, debe, faltan, for
                         {fila('Utilidad', u.utilidad, true)}
                         {u.casa > 0 && fila('Sacaste para la casa', -u.casa)}
                     </div>
+                    {sinAnotar > 0 && (
+                        <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                            Ojo: salieron {formatCurrency(sinAnotar)} de las cajas sin anotar como gasto. Si fueron pagos, la utilidad es menor.
+                        </p>
+                    )}
                     {faltan.length > 0 && (
                         <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
                             Ojo: falta anotar {faltan.join(', ')}. La utilidad puede ser menor.

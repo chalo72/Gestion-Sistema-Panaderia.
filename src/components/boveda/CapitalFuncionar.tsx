@@ -180,16 +180,23 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
             const nuevo = { ...t, salarioBase };
             await db.updateTrabajador(nuevo);
             setTrabajadores((l) => l.map((x) => (x.id === t.id ? nuevo : x)));
+            window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'trabajadores', eventType: 'UPDATE', id: t.id } }));
             toast.success('Sueldo guardado en Nómina');
         } catch {
             toast.error('No se pudo guardar el sueldo');
         }
     };
 
-    const agregarFijo = () => {
+    const agregarFijo = async () => {
         const nombre = nuevoFijo.nombre.trim();
         const monto = num(nuevoFijo.monto);
         if (!nombre || !monto) { toast.error('Escribe el nombre y cuánto es al mes'); return; }
+        // Aparato nuevo: traer primero la copia de la nube, para no reemplazarla con un solo renglón.
+        if (!localStorage.getItem('dp_compromisos_fijos')) {
+            const nube = await db.getBackup('compromisos_fijos_data').catch(() => null);
+            if (Array.isArray(nube) && nube.length) localStorage.setItem('dp_compromisos_fijos', JSON.stringify(nube));
+        }
+        if (getCompromisos().some((c) => mismoNombre(c.nombre, nombre))) { toast.error(`Ya existe «${nombre}». Cambia su valor arriba.`); return; }
         addCompromiso({ nombre, monto, categoria: /arriendo/i.test(nombre) ? 'Arriendo' : 'Servicios', diaDeCobro: 1, frecuencia: 'mensual', activo: true });
         setNuevoFijo({ nombre: '', monto: '' });
     };

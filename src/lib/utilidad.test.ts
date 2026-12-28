@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
 
 import { dia } from './capital-funcionar';
-import { calcularUtilidad, ventasPorDia } from './utilidad';
+import { calcularUtilidad, salidasSinAnotar, ventasPorDia } from './utilidad';
 
 const fecha = (n: number) => new Date(Date.UTC(2026, 11, 28 - n)).toISOString().slice(0, 10);
 const debe = { nomina: 300000, fijos: 100000, otros: 400000 };
@@ -23,6 +23,16 @@ describe('utilidad', () => {
         expect(calcularUtilidad({ ...base, ventas: ventas(14, 60000) }).color).toBe('amarillo');
         const bien = calcularUtilidad({ ...base, ventas: ventas(14, 100000).set(dia(fecha(0)), 999999) });
         expect([bien.color, bien.utilidad]).toEqual(['verde', 600000]);
+    });
+
+    it('avisa de lo que salió de caja sin anotar, sin contar gastos ni préstamos', () => {
+        const movimientos = [
+            { id: 'a', tipo: 'salida', monto: 80000, motivo: 'Gas' },
+            { id: 'gasto-1', tipo: 'salida', monto: 5000 },
+            { id: 'b', tipo: 'salida', monto: 7000, motivo: 'Préstamo a Helados' },
+            { id: 'c', tipo: 'entrada', monto: 9000 },
+        ];
+        expect(salidasSinAnotar([{ fechaApertura: `${fecha(2)}T12:00:00`, movimientos }], '2026-12-28')).toBe(80000);
     });
 
     it('toma lo anotado cuando es más que lo previsto', () => {

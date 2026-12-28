@@ -5,6 +5,7 @@
 import { dia, type Pago } from '@/lib/capital-funcionar';
 import { ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { diaDeLaCaja } from '@/lib/fecha-local';
+import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
 
 export const DIAS = 14;
 /** Con menos días de venta anotados no se da veredicto. */
@@ -13,7 +14,7 @@ export const DIAS_MINIMOS = 12;
 interface Caja {
     estado?: string; fechaApertura?: string; fechaCierre?: string; deletedAt?: string;
     montoApertura?: number; montoCierre?: number; totalVentas?: number; totalCreditos?: number;
-    movimientos?: { tipo?: string; monto?: number }[];
+    movimientos?: { id?: string; tipo?: string; monto?: number; motivo?: string; concepto?: string }[];
 }
 interface VentaDia { fecha: string; total: number; totalCredito?: number }
 interface GastoMin { monto: number; fecha: string; estado: string; categoria: string; proveedorId?: string }
@@ -36,6 +37,19 @@ export function ventasPorDia(cajas: Caja[], diarias: VentaDia[]): Map<number, nu
     return deCajas;
 }
 
+/**
+ * Plata que salió de las cajas sin quedar como gasto: no se resta (puede ser un retiro), pero se avisa.
+ */
+export function salidasSinAnotar(cajas: Caja[], hoy: string): number {
+    const fin = dia(hoy);
+    return cajas
+        .filter((c) => !c.deletedAt && dia(diaDeLaCaja(c)) >= fin - DIAS && dia(diaDeLaCaja(c)) < fin)
+        .flatMap((c) => c.movimientos || [])
+        .filter((m) => m.tipo === 'salida' && !m.id?.startsWith('gasto-'))
+        .filter((m) => !/pr[eé]stamo|devoluci[oó]n|traslado/i.test(`${m.motivo || ''} ${m.concepto || ''}`))
+        .reduce((s, m) => s + (Number(m.monto) || 0), 0);
+}
+
 export function calcularUtilidad(p: {
     ventas: Map<number, number>;
     gastos: GastoMin[];
@@ -53,9 +67,11 @@ export function calcularUtilidad(p: {
         return { total: Math.round(dias.reduce((s, [, v]) => s + v, 0)), dias: dias.length };
     };
     const gastos = p.gastos.filter((g) => g.estado === 'pagado' && enTramo(dia(g.fecha), 0));
-    const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(g.categoria)));
+    // Las categorías viejas («Insumos», «Empaques»...) cuentan como su equivalente de hoy.
+    const categoria = (g: GastoMin) => (g.categoria === 'Venta' ? '' : normalizarCategoriaGasto(g.categoria));
+    const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(categoria(g))));
     const anotadoOtros = suma(p.pagos.filter((x) => enTramo(dia(x.fecha), 0)))
-        + suma(gastos.filter((g) => !g.proveedorId && ['Materia Prima', 'Mantenimiento', 'Otros'].includes(g.categoria)));
+        + suma(gastos.filter((g) => !g.proveedorId && ['Materia Prima', 'Mantenimiento', 'Otros'].includes(categoria(g))));
     const costos = {
         nomina: Math.max(de('Nómina'), p.debe.nomina),
         fijos: Math.max(de('Arriendo', 'Servicios'), p.debe.fijos),
