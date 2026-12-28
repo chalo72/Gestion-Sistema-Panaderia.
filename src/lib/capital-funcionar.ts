@@ -112,7 +112,7 @@ export interface PagadoProveedor { id: string; nombre: string; pagos: number; to
 
 /**
  * Lo que de verdad se ha pagado a cada proveedor en las últimas 8 semanas.
- * El promedio supone que cada pago cubre hasta el siguiente: sin dos días distintos no hay cifra.
+ * El promedio supone que cada pago cubre hasta el siguiente: con menos de una semana entre pagos no hay cifra.
  */
 export function pagadoPorProveedor(
     gastos: { proveedorId?: string; monto: number; fecha: string; estado: string }[],
@@ -132,7 +132,7 @@ export function pagadoPorProveedor(
             const total = l.reduce((s, x) => s + x.monto, 0);
             const cubierto = l.filter((x) => x.hace !== ultimo).reduce((s, x) => s + x.monto, 0);
             const nombre = proveedores.find((p) => p.id === id)?.nombre || 'Proveedor borrado';
-            return { id, nombre, pagos: l.length, total, porSemana: dias ? Math.round((cubierto * 7) / dias) : null };
+            return { id, nombre, pagos: l.length, total, porSemana: dias >= 7 ? Math.round((cubierto * 7) / dias) : null };
         })
         .sort((a, b) => b.total - a.total);
 }

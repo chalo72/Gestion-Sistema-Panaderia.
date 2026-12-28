@@ -37,6 +37,7 @@ describe('capital para funcionar', () => {
         );
         expect(r).toEqual([{ id: 'a', nombre: 'Coca-Cola', pagos: 2, total: 2000000, porSemana: 500000 }]);
         expect(pagadoPorProveedor([g(1000000, '2026-12-28')], [], '2026-12-28')[0].porSemana).toBeNull();
+        expect(pagadoPorProveedor([g(100000, '2026-12-28'), g(100000, '2026-12-27')], [], '2026-12-28')[0].porSemana).toBeNull();
     });
 
     it('avisa lo que falta anotar', () => {
