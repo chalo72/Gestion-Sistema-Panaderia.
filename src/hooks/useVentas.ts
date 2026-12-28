@@ -1,3 +1,4 @@
+import { efectivoDeCaja, esEfectivo } from '@/lib/efectivo-caja';
 import { generateUUID } from '@/lib/safe-utils';
 /**
  * useVentas — Sub-hook para gestión de ventas, caja, mesas y pedidos activos
@@ -92,7 +93,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         const horaApertura = new Date(yaAbierta.fechaApertura).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
         const entradasViejas = (yaAbierta.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
         const salidasViejas = (yaAbierta.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-        const esperadoViejo = (yaAbierta.montoApertura || 0) + (yaAbierta.totalVentasEfectivo || 0) + entradasViejas - salidasViejas;
+        const esperadoViejo = (yaAbierta.montoApertura || 0) + efectivoDeCaja(yaAbierta, (await db.getAllVentas()) as Venta[]) + entradasViejas - salidasViejas;
         const seguirUsando = window.confirm(
           `⚠️ ${extras.cajaNombre} ya tiene un turno abierto desde las ${horaApertura} (${yaAbierta.vendedoraNombre || 'sin nombre'}).\n\n` +
           `Aceptar = seguir usando ese turno que ya está abierto.\n` +
@@ -170,6 +171,8 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
       throw new Error('No se pudo cerrar la caja: ' + detalle + '. NO se guardo nada. Recarga la lista de cajas y reintenta.');
     }
     const hayVentaManual = Number.isFinite(ventasManual) && (ventasManual as number) > 0;
+    // Recién leídas de la base: la lista en memoria puede no traer lo vendido en otro equipo.
+    const ventasAlCerrar = (await db.getAllVentas()) as Venta[];
     const sesion: CajaSesion = {
       ...target,
       fechaCierre: new Date().toISOString(),
@@ -179,7 +182,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         totalVentas: ventasManual as number,
         totalVentasEfectivo: ventasManual as number,
         ventasManualIngresadas: true,
-      } : {}),
+      } : { totalVentasEfectivo: efectivoDeCaja(target, ventasAlCerrar) }),
       ...(nota ? { observaciones: nota } : {}),
     };
     await db.updateSesionCaja(sesion as any);
@@ -191,7 +194,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     // Generar cuadre de seguridad automáticamente
     try {
       // Separar lo que de verdad entró en billetes de lo pagado por Nequi/transferencia/tarjeta.
-      // totalVentasEfectivo suma todo lo que no es crédito, y eso daba faltantes falsos.
+      // Nequi, transferencia y tarjeta no están en el cajón.
       const ventasCaja = ventas.filter(v => v.cajaId === target.id);
       const sumar = (pred: (m: string) => boolean) => ventasCaja
         .filter(v => pred(v.metodoPago)).reduce((acc, v) => acc + (Number(v.total) || 0), 0);
@@ -349,7 +352,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
       const updated = {
         ...current,
         totalVentas: (current.totalVentas || 0) + venta.total,
-        totalVentasEfectivo: (current.totalVentasEfectivo ?? current.totalVentas ?? 0) + (esCredito ? 0 : venta.total),
+        totalVentasEfectivo: (current.totalVentasEfectivo ?? current.totalVentas ?? 0) + (esEfectivo(venta.metodoPago) ? venta.total : 0),
         totalCreditos: (current.totalCreditos || 0) + (esCredito ? venta.total : 0),
         ventasIds: [...(current.ventasIds || []), venta.id]
       };
@@ -360,7 +363,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     setSesionesCaja(prev => prev.map(s => s.id === cajaActiva.id ? {
       ...s,
       totalVentas: (s.totalVentas || 0) + venta.total,
-      totalVentasEfectivo: (s.totalVentasEfectivo ?? s.totalVentas ?? 0) + (esCredito ? 0 : venta.total),
+      totalVentasEfectivo: (s.totalVentasEfectivo ?? s.totalVentas ?? 0) + (esEfectivo(venta.metodoPago) ? venta.total : 0),
       totalCreditos: (s.totalCreditos || 0) + (esCredito ? venta.total : 0),
       ventasIds: [...(s.ventasIds || []), venta.id]
     } : s));

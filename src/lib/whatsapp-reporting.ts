@@ -1,3 +1,4 @@
+import { efectivoDeCaja } from '@/lib/efectivo-caja';
 import type { CajaSesion, Venta } from '@/types';
 
 /**
@@ -19,7 +20,7 @@ export async function enviarReporteZWhatsApp(cajas: CajaSesion[], ventasTotal: V
     a + (c.movimientos || []).filter(m => m.tipo === 'salida').reduce((sum, m) => sum + m.monto, 0), 0
   );
   
-  const esperadoTotal = totalApertura + totalVentas + ent - sal;
+  const esperadoTotal = totalApertura + cajas.reduce((a, c) => a + efectivoDeCaja(c, ventasTotal), 0) + ent - sal;
   const entregadoTotal = cajas.reduce((a, c) => a + (c.montoCierre || 0), 0);
   const diferenciaNeta = entregadoTotal - esperadoTotal;
   const turnoActual = cajas[0]?.turno || 'Jornada';

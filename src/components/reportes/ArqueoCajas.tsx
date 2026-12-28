@@ -1,11 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/lib/utils';
 import { Wallet, CalendarDays, BarChart3, Info, Lock, AlertTriangle } from 'lucide-react';
-import type { VentaDiaria } from '@/types';
+import type { Venta, VentaDiaria } from '@/types';
+import { db } from '@/lib/database';
+import { efectivoDeCaja } from '@/lib/efectivo-caja';
 import {
     BarChart,
     Bar,
@@ -135,13 +137,18 @@ export function ArqueoCajas({ ventasDiarias, sesionesCaja = [] }: ArqueoCajasPro
      * También detecta días ya pasados del rango sin ningún registro
      * (ni manual ni caja real) — posibles turnos sin cerrar/reportar.
      */
+    const [ventasPos, setVentasPos] = useState<Venta[]>([]);
+    useEffect(() => {
+        db.getAllVentas().then(v => setVentasPos(v as Venta[])).catch(() => {});
+    }, [sesionesCaja]);
+
     const datosCajaReal = useMemo(() => {
         const cerradas = (sesionesCaja || []).filter((s: any) => {
             if (s.estado !== 'cerrada') return false;
             const fechaSesion = diaDeLaCaja(s);
             return fechaSesion >= fechaInicio && fechaSesion <= fechaFin;
         });
-        const totalEfectivo = cerradas.reduce((s: number, c: any) => s + (Number(c.totalVentasEfectivo ?? c.totalVentas) || 0), 0);
+        const totalEfectivo = cerradas.reduce((s: number, c: any) => s + efectivoDeCaja(c, ventasPos), 0);
         const totalCredito = cerradas.reduce((s: number, c: any) => s + (Number(c.totalCreditos) || 0), 0);
 
         const fechasConManual = new Set(
@@ -171,10 +178,11 @@ export function ArqueoCajas({ ventasDiarias, sesionesCaja = [] }: ArqueoCajasPro
             numCierres: cerradas.length,
             totalEfectivo,
             totalCredito,
-            totalReal: totalEfectivo + totalCredito,
+            // Total vendido: incluye Nequi y tarjeta, que no están en el efectivo.
+            totalReal: cerradas.reduce((s: number, c: any) => s + (Number(c.totalVentas) || (Number(c.totalVentasEfectivo) || 0) + (Number(c.totalCreditos) || 0)), 0),
             diasFaltantes,
         };
-    }, [sesionesCaja, ventasDiarias, fechaInicio, fechaFin]);
+    }, [sesionesCaja, ventasDiarias, fechaInicio, fechaFin, ventasPos]);
 
     return (
         <div className="space-y-6">

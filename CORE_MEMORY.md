@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Nequi y tarjeta ya no cuentan como efectivo (Claude)
+- «Lo que debe haber en la caja» sale de `efectivoDeCaja()` (`src/lib/efectivo-caja.ts`). Solo `efectivo` es plata en el cajón.
+- La plata de Nequi/tarjeta NO entra sola a ninguna bóveda: se anota con «Cuadrar todas» o ingreso.
+- Ojo: en Windows `git status`/`fetch` se colgaron por fsmonitor; usar `git -c core.fsmonitor=false`.
+
 ## 2026-12-27 — «Cuadrar todas» las cajas (Claude)
 - Bóveda → «Cuadrar todas»: se escribe lo que hay; vacío no cambia, 0 = caja vacía. La diferencia queda como movimiento «Salidas sin anotar» o «Sobrante» (NO crea gasto, para no duplicar).
 - Lógica en `src/lib/cuadrar-cajas.ts` (+ test), ventana `components/boveda/CuadrarCajas.tsx`.
