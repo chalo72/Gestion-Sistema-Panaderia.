@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Proveedores y frecuencia en «Mi capital» (Claude)
+- Gastos de un toque (sugeridos y proveedores) con frecuencia semana/quincena/mes y promedio semanal.
+- Lógica que pide Gonzalo, sin construir aún: no registra pagos al recibir; contar pedidos/preventa por pagar al llegar, fijo vs variable, promedio semanal por proveedor, ganancia y «vamos bien o mal» con dónde mejorar.
+
 ## 2026-12-28 — «Mi capital para funcionar» en Bóveda (Claude)
 - Pedido de Gonzalo: saber cuánto necesita el negocio por quincena y qué sobra. Tarjeta en Bóveda: nómina (activos, salario/2), fijos (compromisos) y gastos a mano por caja (`src/lib/capital-funcionar.ts`, clave local `dp_capital_funcionar`, no sube a la nube).
 - Pendiente: `analisis-operativo.ts` (capital de trabajo en Análisis Financiero) no suma la nómina.

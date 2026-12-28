@@ -9,7 +9,10 @@ import type { CompromisoFijo, Trabajador } from '@/types';
 export interface GastoQuincena {
     id: string;
     concepto: string;
+    /** Lo que se paga cada vez. */
     monto: number;
+    /** Cada cuánto se paga; sin dato es quincenal. */
+    cada?: 'semana' | 'quincena' | 'mes';
     /** Caja de la bóveda que lo paga. */
     caja: string;
 }
@@ -36,6 +39,20 @@ export function leerCapital(): CapitalGuardado {
 export const guardarCapital = (datos: CapitalGuardado): void =>
     localStorage.setItem(CLAVE, JSON.stringify(datos));
 
+/** Lo que Gonzalo paga cada quincena, para agregarlo con un toque. */
+export const GASTOS_SUGERIDOS = ['Coca-Cola', 'Mecato', 'Insumos la 36', 'Hacienda', 'Mantenimiento', 'Piñatería', 'Colchón'];
+
+/** La caja con el mismo nombre paga lo suyo; si no hay, paga la Principal. */
+export function cajaQuePaga(concepto: string, bovedas: { nombre: string }[]): string {
+    const buscar = (n: string) => bovedas.find((b) => claveCaja(b.nombre) === claveCaja(n))?.nombre;
+    return buscar(concepto) || buscar('Principal') || 'Principal';
+}
+
+const VECES_POR_QUINCENA = { semana: 2, quincena: 1, mes: 0.5 };
+
+export const porQuincena = (f: Pick<GastoQuincena, 'monto' | 'cada'>): number =>
+    Math.round(f.monto * VECES_POR_QUINCENA[f.cada || 'quincena']);
+
 export const nominaQuincena = (trabajadores: Pick<Trabajador, 'estado' | 'salarioBase'>[]): number =>
     Math.round(trabajadores.filter((t) => t.estado !== 'inactivo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
 
@@ -59,7 +76,7 @@ export function calcularCapital(params: {
     const gastos = [
         { monto: nomina, caja: 'Principal' },
         { monto: fijos, caja: 'Principal' },
-        ...datos.filas,
+        ...datos.filas.map((f) => ({ monto: porQuincena(f), caja: f.caja })),
     ].filter((g) => g.monto > 0);
 
     const cajas = new Map<string, { caja: string; necesita: number; tiene: number }>();
@@ -78,6 +95,7 @@ export function calcularCapital(params: {
         datos.nomina === undefined && !nominaAuto && 'la nómina',
         datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
         !datos.filas.some((f) => f.monto > 0) && 'insumos y mercancía',
+        ...datos.filas.filter((f) => f.concepto && !f.monto).map((f) => `cuánto pagas de ${f.concepto}`),
     ].filter(Boolean) as string[];
     const necesito = gastos.reduce((s, g) => s + g.monto, 0);
     const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 
-import { calcularCapital, fijosQuincena, nominaQuincena } from './capital-funcionar';
+import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, porQuincena } from './capital-funcionar';
 
 describe('capital para funcionar', () => {
     it('toma media nómina y medio mes de fijos, sin inactivos ni repetidos', () => {
@@ -17,9 +17,26 @@ describe('capital para funcionar', () => {
         ] as never)).toBe(450000);
     });
 
+    it('cada caja paga lo suyo y lo demás la Principal', () => {
+        const bovedas = [{ nombre: 'Caja Fuerte Principal' }, { nombre: 'Mecatos' }];
+        expect(cajaQuePaga('Mecato', bovedas)).toBe('Mecatos');
+        expect(cajaQuePaga('Coca-Cola', bovedas)).toBe('Caja Fuerte Principal');
+    });
+
+    it('lleva cada pago a la quincena', () => {
+        expect([porQuincena({ monto: 100000, cada: 'semana' }), porQuincena({ monto: 100000 }), porQuincena({ monto: 100000, cada: 'mes' })])
+            .toEqual([200000, 100000, 50000]);
+    });
+
     it('avisa lo que falta anotar', () => {
         const r = calcularCapital({ datos: { filas: [] }, nominaAuto: 0, fijosAuto: 100000, bovedas: [] });
         expect(r.faltan).toEqual(['la nómina', 'insumos y mercancía']);
+    });
+
+    it('una fila sin valor no deja hablar de ganancia', () => {
+        const fila = (id: string, monto: number) => ({ id, concepto: id, monto, caja: 'Principal' });
+        const r = calcularCapital({ datos: { filas: [fila('Coca-Cola', 100000), fila('Mecato', 0)] }, nominaAuto: 1, fijosAuto: 1, bovedas: [] });
+        expect(r.faltan).toEqual(['cuánto pagas de Mecato']);
     });
 
     it('compara por caja y en total; lo escrito a mano manda', () => {

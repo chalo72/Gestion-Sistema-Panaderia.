@@ -7,7 +7,7 @@ import { db } from '@/lib/database';
 import { getCompromisos } from '@/lib/finanzas-personales';
 import { generateUUID } from '@/lib/safe-utils';
 import {
-    calcularCapital, fijosQuincena, guardarCapital, leerCapital, nominaQuincena,
+    cajaQuePaga, calcularCapital, fijosQuincena, GASTOS_SUGERIDOS, porQuincena, guardarCapital, leerCapital, nominaQuincena,
     type CapitalGuardado, type GastoQuincena,
 } from '@/lib/capital-funcionar';
 
@@ -21,9 +21,13 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
     const [datos, setDatos] = useState<CapitalGuardado>(leerCapital);
     const [nominaAuto, setNominaAuto] = useState(0);
     const [abierto, setAbierto] = useState(false);
+    const [proveedores, setProveedores] = useState<string[]>([]);
 
     useEffect(() => {
         db.getAllTrabajadores().then((l) => setNominaAuto(nominaQuincena(l as never))).catch(() => {});
+        db.getAllProveedores()
+            .then((l) => setProveedores([...new Set(l.map((p) => p.nombre.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))))
+            .catch(() => {});
     }, []);
 
     const fijosAuto = fijosQuincena(getCompromisos());
@@ -32,6 +36,10 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
     const cambiar = (nuevo: CapitalGuardado) => { setDatos(nuevo); guardarCapital(nuevo); };
     const cambiarFila = (id: string, cambio: Partial<GastoQuincena>) =>
         cambiar({ ...datos, filas: datos.filas.map((f) => (f.id === id ? { ...f, ...cambio } : f)) });
+
+    const agregar = (concepto: string) =>
+        cambiar({ ...datos, filas: [...datos.filas, { id: generateUUID(), concepto, monto: 0, caja: cajaQuePaga(concepto, bovedas) }] });
+    const sinPoner = (nombre: string) => !datos.filas.some((f) => f.concepto.toLowerCase() === nombre.toLowerCase());
 
     const cifra = (titulo: string, valor: number, color = 'text-slate-900 dark:text-white') => (
         <div className="min-w-0 flex sm:block items-baseline justify-between gap-2">
@@ -94,24 +102,43 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
 
                         <div className="space-y-2">
                             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                                Insumos, mercancía y colchón: cuánto gastas en una quincena y de qué caja sale
+                                Proveedores, insumos y demás: cuánto pagas cada vez, cada cuánto y de qué caja
                             </p>
                             {datos.filas.map((f) => (
-                                <div key={f.id} className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[2fr_1fr_1fr_2.5rem] gap-2">
+                                <div key={f.id} className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[2fr_1fr_1fr_1fr_2.5rem] gap-2">
                                     <Input className={campo} aria-label="Qué es" placeholder="Harina, gaseosas, helados, colchón…" value={f.concepto} onChange={(e) => cambiarFila(f.id, { concepto: e.target.value })} />
                                     <Button variant="ghost" size="icon" aria-label="Quitar" className="sm:order-last" onClick={() => cambiar({ ...datos, filas: datos.filas.filter((x) => x.id !== f.id) })}>
                                         <Trash2 className="w-4 h-4" />
                                     </Button>
                                     <Input className={`${campo} col-span-2 sm:col-span-1`} aria-label="Cuánto" inputMode="numeric" placeholder="Cuánto" value={escrito(f.monto || undefined)} onChange={(e) => cambiarFila(f.id, { monto: num(e.target.value) })} />
+                                    <select className="col-span-2 sm:col-span-1 w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Cada cuánto se paga" value={f.cada || 'quincena'} onChange={(e) => cambiarFila(f.id, { cada: e.target.value as GastoQuincena['cada'] })}>
+                                        <option value="semana">Cada semana</option>
+                                        <option value="quincena">Cada quincena</option>
+                                        <option value="mes">Cada mes</option>
+                                    </select>
                                     <select className="col-span-2 sm:col-span-1 w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Caja que paga" value={f.caja} onChange={(e) => cambiarFila(f.id, { caja: e.target.value })}>
                                         {!bovedas.some((b) => b.nombre === f.caja) && <option value={f.caja}>{f.caja}</option>}
                                         {bovedas.map((b) => <option key={b.id} value={b.nombre}>{b.nombre}</option>)}
                                     </select>
+                                    {f.monto > 0 && (
+                                        <p className="col-span-full text-xs text-slate-500">
+                                            Promedio por semana: {formatCurrency(Math.round(porQuincena(f) / 2))}
+                                        </p>
+                                    )}
                                 </div>
                             ))}
-                            <Button variant="outline" size="sm" className="rounded-xl font-black text-xs" onClick={() => cambiar({ ...datos, filas: [...datos.filas, { id: generateUUID(), concepto: '', monto: 0, caja: bovedas[0]?.nombre || 'Principal' }] })}>
-                                + Agregar gasto
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                                {GASTOS_SUGERIDOS.filter(sinPoner).map((g) => (
+                                    <Button key={g} variant="outline" size="sm" className="rounded-full text-xs font-bold" onClick={() => agregar(g)}>+ {g}</Button>
+                                ))}
+                                <Button variant="outline" size="sm" className="rounded-full text-xs font-black" onClick={() => agregar('')}>+ Otro gasto</Button>
+                            </div>
+                            {proveedores.length > 0 && (
+                                <select className="w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Agregar un proveedor" value="" onChange={(e) => e.target.value && agregar(e.target.value)}>
+                                    <option value="">+ Agregar un proveedor…</option>
+                                    {proveedores.filter(sinPoner).map((p) => <option key={p} value={p}>{p}</option>)}
+                                </select>
+                            )}
                         </div>
 
                         {r.cajas.length > 0 && (
