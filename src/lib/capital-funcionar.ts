@@ -180,12 +180,16 @@ export function pagosDeProveedores(
     return pagos.sort((a, b) => dia(b.fecha) - dia(a.fecha));
 }
 
-/** Arriendo y servicios ya pagados en los últimos 30 días, llevados a quincena. */
-export function fijosDeGastos(gastos: { categoria: string; monto: number; fecha: string; estado: string }[], hoy: string): number {
-    const total = gastos
+/** Arriendo y servicios pagados en los últimos 30 días. */
+export function pagosFijos<T extends { categoria: string; monto: number; fecha: string; estado: string }>(gastos: T[], hoy: string): T[] {
+    return gastos
         .filter((g) => g.estado === 'pagado' && (g.categoria === 'Arriendo' || g.categoria === 'Servicios'))
-        .filter((g) => { const hace = dia(hoy) - dia(g.fecha); return hace >= 0 && hace < 30; })
-        .reduce((t, g) => t + (Number(g.monto) || 0), 0);
+        .filter((g) => { const hace = dia(hoy) - dia(g.fecha); return hace >= 0 && hace < 30; });
+}
+
+/** Lo pagado de arriendo y servicios, llevado a quincena. */
+export function fijosDeGastos(gastos: { categoria: string; monto: number; fecha: string; estado: string }[], hoy: string): number {
+    const total = pagosFijos(gastos, hoy).reduce((t, g) => t + (Number(g.monto) || 0), 0);
     return Math.round(total / 2);
 }
 

@@ -1,6 +1,9 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Detalle de nómina y fijos en «Mi capital» (Claude)
+- Resumen visible (nómina, arriendo y servicios, proveedores y otros) y detalle por persona, compromiso y pago.
+
 ## 2026-12-28 — «Mi capital» con todos los proveedores (Claude)
 - Proveedores reales del sistema con promedio de gastos + facturas recibidas (sin duplicar), editable; pagos por fecha corregibles (ajusta bóveda); arriendo/servicios de compromisos o de lo pagado en 30 días.
 - Aviso de pago repetido en «Pagar» y en Recibir. Pendiente: «recibir sin volver a cobrar» (requiere App.tsx, AUTORIZO), por pagar, utilidad y semáforo.
