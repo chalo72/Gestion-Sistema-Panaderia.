@@ -52,7 +52,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
         return () => window.removeEventListener('nexus-realtime-change', cargar);
     }, []);
 
-    const fijosAuto = fijosQuincena(getCompromisos()) || fijosDeGastos(gastos, hoyLocal());
+    const fijosAuto = Math.max(fijosQuincena(getCompromisos()), fijosDeGastos(gastos, hoyLocal()));
     const promedios = pagadoPorProveedor(pagos, proveedores, hoyLocal());
     const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas, promedios });
 
@@ -206,13 +206,13 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                                     )}
                                     {verPagos === p.id && p.suyos.slice(0, 20).map((x) => (
                                         <div key={x.id} className="grid grid-cols-[6rem_1fr] items-center gap-2 text-sm">
-                                            <span className="text-xs text-slate-500">{x.fecha.slice(0, 10)}</span>
+                                            <span className="text-xs text-slate-500">{(x.fecha || 'sin fecha').slice(0, 10)}</span>
                                             {x.editable ? (
                                                 <Input
                                                     key={x.monto}
                                                     className={campo}
                                                     inputMode="numeric"
-                                                    aria-label={`Pago del ${x.fecha.slice(0, 10)}`}
+                                                    aria-label={`Pago del ${(x.fecha || '').slice(0, 10)}`}
                                                     defaultValue={escrito(x.monto)}
                                                     onBlur={(e) => { const t = e.target; corregir(x, t.value).finally(() => { t.value = escrito(x.monto); }); }}
                                                 />
