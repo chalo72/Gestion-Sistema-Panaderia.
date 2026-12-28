@@ -59,6 +59,31 @@ export const porQuincena = (f: Pick<GastoQuincena, 'monto' | 'cada'>): number =>
 export const nominaQuincena = (trabajadores: Pick<Trabajador, 'estado' | 'salarioBase'>[]): number =>
     Math.round(trabajadores.filter((t) => t.estado !== 'inactivo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
 
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * Compromisos viejos que son sueldos («Vendedor semana 3», «Ayudante panadero», el nombre de alguien):
+ * si hay personas en Nómina, mandan ellas y esto no se suma otra vez.
+ */
+export function repiteNomina(c: Pick<CompromisoFijo, 'nombre' | 'persona' | 'categoria' | 'esDeNomina'>, trabajadores: { nombre: string; estado?: string }[]): boolean {
+    if (esCompromisoYaEnNomina(c)) return true;
+    const activos = trabajadores.filter((t) => t.estado !== 'inactivo');
+    if (!activos.length) return false;
+    // Ante la duda se suma: es peor borrar un gasto de verdad que contar un sueldo de más.
+    if (c.categoria === 'Arriendo') return false;
+    if (c.categoria === 'Nómina') return true;
+    const texto = sinTildes(c.nombre || '').trim();
+    if (/^(vendedor[ae]?s?|panader[oa]s?|ayudantes?|nomina|sueldos?|salarios?)\b/.test(texto)) return true;
+    if (/^fin de semana( \d+)?$/.test(texto)) return true;
+    // El nombre de alguien solo cuenta si el renglón es básicamente ese nombre («Angela semana 2»).
+    const base = texto.replace(/\b(semana|quincena)\b|\d+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!base || /^(luz|agua|gas|internet)$/.test(base)) return false;
+    return activos.some((t) => {
+        const nombre = sinTildes(t.nombre || '').trim();
+        return !!nombre && (base === nombre || base === nombre.split(/\s+/)[0]);
+    });
+}
+
 export const fijosQuincena = (compromisos: CompromisoFijo[]): number =>
     Math.round(
         compromisos
@@ -116,6 +141,9 @@ export function calcularCapital(params: {
 
 const SEMANAS_QUE_SE_MIRAN = 8;
 // Una fecha con hora se pasa al día de aquí; en UTC, de noche ya sería "mañana".
+/** Los pagos hechos desde Nómina se guardan sin estado: sin estado también es pagado. */
+export const estaPagado = (g: { estado?: string | null }): boolean => (g.estado ?? 'pagado') === 'pagado';
+
 export const dia = (fecha: string) =>
     Date.parse(`${(fecha || '').length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
 
@@ -133,7 +161,7 @@ export function pagadoPorProveedor(
     const grupos = new Map<string, { hace: number; monto: number }[]>();
     for (const g of gastos) {
         const hace = dia(hoy) - dia(g.fecha);
-        if (g.estado !== 'pagado' || !g.proveedorId || !(hace >= 0 && hace < SEMANAS_QUE_SE_MIRAN * 7)) continue;
+        if (!estaPagado(g) || !g.proveedorId || !(hace >= 0 && hace < SEMANAS_QUE_SE_MIRAN * 7)) continue;
         grupos.set(g.proveedorId, [...(grupos.get(g.proveedorId) || []), { hace, monto: Number(g.monto) || 0 }]);
     }
     return [...grupos]
@@ -166,7 +194,7 @@ export function pagosDeProveedores(
 ): Pago[] {
     const pagos: Pago[] = gastos
         // Arriendo y servicios ya cuentan en los gastos fijos: aquí contarían dos veces.
-        .filter((g) => g.estado === 'pagado' && g.proveedorId && !['Arriendo', 'Servicios', 'Familia', 'Nómina'].includes(g.categoria || ''))
+        .filter((g) => estaPagado(g) && g.proveedorId && !['Arriendo', 'Servicios', 'Familia', 'Nómina'].includes(g.categoria || ''))
         .map((g) => ({ id: g.id, origen: 'gasto', proveedorId: g.proveedorId as string, monto: Number(g.monto) || 0, fecha: g.fecha, estado: 'pagado', editable: !g.cajaId && g.metadata?.origenTipo !== 'pos' }));
     for (const r of recepciones) {
         const fecha = r.fechaFactura || r.fechaRecepcion;
@@ -183,7 +211,7 @@ export function pagosDeProveedores(
 /** Arriendo y servicios pagados en los últimos 30 días. */
 export function pagosFijos<T extends { categoria: string; monto: number; fecha: string; estado: string }>(gastos: T[], hoy: string): T[] {
     return gastos
-        .filter((g) => g.estado === 'pagado' && (g.categoria === 'Arriendo' || g.categoria === 'Servicios'))
+        .filter((g) => estaPagado(g) && (g.categoria === 'Arriendo' || g.categoria === 'Servicios'))
         .filter((g) => { const hace = dia(hoy) - dia(g.fecha); return hace >= 0 && hace < 30; });
 }
 

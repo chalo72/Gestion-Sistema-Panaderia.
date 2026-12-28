@@ -40,3 +40,16 @@ describe('utilidad', () => {
         expect(calcularUtilidad({ ...base, gastos, ventas: new Map() }).costos).toEqual({ nomina: 500000, fijos: 100000, otros: 400000 });
     });
 });
+
+describe('utilidad: pagos de Nómina y datos incompletos', () => {
+    const ventas = new Map(Array.from({ length: 14 }, (_, i) => [dia(fecha(i + 1)), 100000]));
+
+    it('cuenta la nómina pagada aunque el gasto venga sin estado', () => {
+        const gastos = [{ monto: 450000, fecha: fecha(2), categoria: 'nomina' }] as never;
+        expect(calcularUtilidad({ ...base, gastos, ventas }).costos.nomina).toBe(450000);
+    });
+
+    it('no dice «Vas bien» si faltan datos', () => {
+        expect(calcularUtilidad({ ...base, ventas, incompleto: true }).color).toBe('amarillo');
+    });
+});

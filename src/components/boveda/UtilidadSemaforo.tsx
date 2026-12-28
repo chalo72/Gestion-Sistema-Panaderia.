@@ -40,7 +40,7 @@ export function UtilidadSemaforo({ gastos, pagos, proveedores, debe, faltan, for
         return () => window.removeEventListener('nexus-realtime-change', cargar);
     }, []);
 
-    const u = calcularUtilidad({ ventas, gastos, pagos, proveedores, debe, hoy: hoyLocal() });
+    const u = calcularUtilidad({ ventas, gastos, pagos, proveedores, debe, hoy: hoyLocal(), incompleto: faltan.some((f) => /n[oó]mina|arriendo|insumos/i.test(f)) });
     const [titulo, clase] = VEREDICTO[u.color];
     const fila = (nombre: string, valor: number, fuerte = false) => (
         <div className={`flex justify-between gap-2 py-1 ${fuerte ? 'font-black text-base' : 'text-sm'}`}>
