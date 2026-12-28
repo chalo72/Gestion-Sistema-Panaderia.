@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — Nequi se guarda solo al cerrar (Claude)
+- Gonzalo: el Nequi está en la app bancaria y es parte de la caja; al retirarlo va a la Principal.
+- Todo cierre guarda Nequi/transferencia/tarjeta en Bóveda → «Nequi» (`src/lib/nequi-boveda.ts`, una vez por turno). Botón «A Principal» en esa cuenta.
+- Pendiente visto: el cierre desde el POS (CierreCajaModal) no deposita el EFECTIVO en bóveda; entrega de turno y cierre de jornada sí.
+
 ## 2026-12-27 — Nequi y tarjeta ya no cuentan como efectivo (Claude)
 - «Lo que debe haber en la caja» sale de `efectivoDeCaja()` (`src/lib/efectivo-caja.ts`). Solo `efectivo` es plata en el cajón.
 - La plata de Nequi/tarjeta NO entra sola a ninguna bóveda: se anota con «Cuadrar todas» o ingreso.

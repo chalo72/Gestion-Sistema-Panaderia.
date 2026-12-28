@@ -23,6 +23,7 @@ import { consultarAgente } from '@/constants/agentes';
 import { FlujoCajaProyector } from '@/components/boveda/FlujoCaja';
 import { PagarDesdeCaja } from '@/components/boveda/PagarDesdeCaja';
 import { CuadrarCajas } from '@/components/boveda/CuadrarCajas';
+import { claveCaja } from '@/lib/boveda-pos-sync';
 import { hoyLocal } from '@/lib/fecha-local';
 
 export default function BovedaPage() {
@@ -544,6 +545,19 @@ export default function BovedaPage() {
                               <p className="text-2xl font-black text-slate-700 dark:text-slate-200 tabular-nums">{formatCurrency(boveda.saldo)}</p>
                               <p className="text-[10px] text-slate-400 mt-0.5">Saldo en sistema</p>
                             </div>
+                            {claveCaja(boveda.nombre) === claveCaja('Nequi') && boveda.saldo > 0 && (
+                              <button
+                                onClick={() => {
+                                  const principal = bovedas.find(b => claveCaja(b.nombre) === claveCaja('Principal'));
+                                  setMovForm({ origen: boveda.id, destino: principal?.id ?? '', monto: String(boveda.saldo), motivo: 'Retiro de Nequi', metodoPago: 'Efectivo' });
+                                  setTipoMov('Transferencia');
+                                  setShowMovimiento(true);
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 text-[11px] font-black"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" /> A Principal
+                              </button>
+                            )}
                             <button
                               onClick={() => setPagarDesde(boveda.id)}
                               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-[11px] font-black hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors active:scale-95"

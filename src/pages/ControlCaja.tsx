@@ -1,4 +1,5 @@
 import { efectivoDeCaja, otrosMediosDeCaja } from '@/lib/efectivo-caja';
+import { guardarNequiEnBoveda } from '@/lib/nequi-boveda';
 import { generateUUID } from '@/lib/safe-utils';
 import { useState, useMemo, useEffect } from 'react';
 import {
@@ -178,7 +179,7 @@ function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency,
 
                     {otrosMedios > 0 && (
                         <p className="text-xs font-black text-purple-600 text-center">
-                            Por Nequi o tarjeta: {formatCurrency(otrosMedios)} — no está en el cajón
+                            Por Nequi o tarjeta: {formatCurrency(otrosMedios)} — se guarda en Bóveda → Nequi
                         </p>
                     )}
 
@@ -1356,7 +1357,8 @@ export function ControlCaja({
         const updated = { ...caja, estado: 'cerrada' as const, montoCierre, fechaCierre: new Date().toISOString() };
         try {
             await db.updateSesionCaja(updated);
-            
+            await guardarNequiEnBoveda(updated, caja.vendedoraNombre || 'Sistema');
+
             // Cada caja a su propia bóveda
             if (montoCierre > 0) {
                 const { syncCierreCajaABoveda } = await import('@/lib/boveda-pos-sync');
@@ -1425,6 +1427,7 @@ export function ControlCaja({
                     montoCierre: cierre.montoCierre,
                     fechaCierre: ahora,
                 });
+                await guardarNequiEnBoveda(caja, caja.vendedoraNombre || 'Sistema');
 
                 // Cada caja a su propia bóveda
                 if (cierre.montoCierre > 0) {

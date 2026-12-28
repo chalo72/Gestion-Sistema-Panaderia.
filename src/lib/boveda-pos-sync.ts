@@ -9,6 +9,7 @@ import {
     type Boveda,
     type TipoBoveda,
 } from '@/lib/boveda-store';
+import { declararDigital } from '@/lib/digital-dia';
 
 /** Cajas del arqueo POS (Ventas del día) — no son bóveda “libre”. */
 export const CAJAS_POS_DEFAULT = [
@@ -194,9 +195,14 @@ export const syncArqueoCajasABoveda = (params: {
         });
     }
 
+    // Lo que ese día ya entró por los cierres de caja no se repite.
+    const nuevo = declararDigital(params.fecha, 'arqueo', (params.nequi || 0) + (params.transferencia || 0));
+    const nequi = Math.min(params.nequi || 0, nuevo);
+    const transferencia = nuevo - nequi;
+
     syncIngresoPosABoveda({
         nombreCaja: 'Nequi',
-        monto: params.nequi,
+        monto: nequi,
         motivo: motivoBase,
         usuario: params.usuario,
         metodoPago: 'Nequi',
@@ -204,7 +210,7 @@ export const syncArqueoCajasABoveda = (params: {
     });
     syncIngresoPosABoveda({
         nombreCaja: 'Transferencia',
-        monto: params.transferencia,
+        monto: transferencia,
         motivo: motivoBase,
         usuario: params.usuario,
         metodoPago: 'Transferencia',

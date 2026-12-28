@@ -1,4 +1,5 @@
 import { efectivoDeCaja, esEfectivo } from '@/lib/efectivo-caja';
+import { guardarNequiEnBoveda } from '@/lib/nequi-boveda';
 import { generateUUID } from '@/lib/safe-utils';
 /**
  * useVentas — Sub-hook para gestión de ventas, caja, mesas y pedidos activos
@@ -188,6 +189,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     await db.updateSesionCaja(sesion as any);
     _supaDB.updateSesionCaja(sesion as any).catch(avisarFalloNube('subir cierre de caja'));
     setSesionesCaja(prev => prev.map(s => s.id === sesion.id ? sesion : s));
+    await guardarNequiEnBoveda(sesion, nombreUsuario || target.vendedoraNombre || 'Sistema');
     window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
     if (cajaActiva?.id === sesion.id) setCajaActiva(undefined);
     try { if (localStorage.getItem('dp_caja_activa_id') === sesion.id) localStorage.removeItem('dp_caja_activa_id'); } catch { /* ignorar */ }
