@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { db } from '@/lib/database';
+import { getCompromisos } from '@/lib/finanzas-personales';
+import { generateUUID } from '@/lib/safe-utils';
+import {
+    calcularCapital, fijosQuincena, guardarCapital, leerCapital, nominaQuincena,
+    type CapitalGuardado, type GastoQuincena,
+} from '@/lib/capital-funcionar';
+
+const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
+const escrito = (n?: number) => (n === undefined ? '' : n.toLocaleString('es-CO'));
+
+export function CapitalFuncionar({ bovedas, formatCurrency }: {
+    bovedas: { id: string; nombre: string; saldo: number }[];
+    formatCurrency: (v: number) => string;
+}) {
+    const [datos, setDatos] = useState<CapitalGuardado>(leerCapital);
+    const [nominaAuto, setNominaAuto] = useState(0);
+    const [abierto, setAbierto] = useState(false);
+
+    useEffect(() => {
+        db.getAllTrabajadores().then((l) => setNominaAuto(nominaQuincena(l as never))).catch(() => {});
+    }, []);
+
+    const fijosAuto = fijosQuincena(getCompromisos());
+    const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas });
+
+    const cambiar = (nuevo: CapitalGuardado) => { setDatos(nuevo); guardarCapital(nuevo); };
+    const cambiarFila = (id: string, cambio: Partial<GastoQuincena>) =>
+        cambiar({ ...datos, filas: datos.filas.map((f) => (f.id === id ? { ...f, ...cambio } : f)) });
+
+    const cifra = (titulo: string, valor: number, color = 'text-slate-900 dark:text-white') => (
+        <div className="min-w-0 flex sm:block items-baseline justify-between gap-2">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">{titulo}</p>
+            <p className={`text-xl sm:text-2xl font-black ${color}`}>{formatCurrency(valor)}</p>
+        </div>
+    );
+    const color = (n: number) => (n >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400');
+    const campo = 'h-10 rounded-xl text-sm';
+
+    return (
+        <Card className="rounded-3xl">
+            <CardContent className="p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                    <div>
+                        <h3 className="font-black text-slate-900 dark:text-white">Mi capital para funcionar</h3>
+                        <p className="text-xs text-slate-500">Por quincena. Lo que sobre es ganancia.</p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setAbierto(!abierto)} className="rounded-xl font-black text-xs shrink-0">
+                        {abierto ? 'Cerrar' : 'Ver y editar'}
+                    </Button>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-1 sm:gap-2">
+                    {cifra('Necesito', r.necesito)}
+                    {cifra('Tengo', r.tengo)}
+                    {cifra(r.diferencia >= 0 ? 'Me sobra' : 'Me falta', Math.abs(r.diferencia), color(r.diferencia))}
+                </div>
+
+                {abierto && (
+                    <div className="space-y-4">
+                        <div className="grid sm:grid-cols-2 gap-3">
+                            {([['nomina', 'Nómina (quincena)', nominaAuto], ['fijos', 'Arriendo, servicios y cuotas', fijosAuto]] as const).map(([clave, titulo, auto]) => (
+                                <label key={clave} className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                    {titulo}
+                                    <Input
+                                        inputMode="numeric"
+                                        aria-label={titulo}
+                                        className={campo}
+                                        value={escrito(datos[clave])}
+                                        placeholder={`${escrito(auto)} (lo que dice la app)`}
+                                        onChange={(e) => cambiar({ ...datos, [clave]: e.target.value ? num(e.target.value) : undefined })}
+                                    />
+                                </label>
+                            ))}
+                        </div>
+
+                        <div className="space-y-2">
+                            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                Insumos, mercancía y colchón: cuánto gastas en una quincena y de qué caja sale
+                            </p>
+                            {datos.filas.map((f) => (
+                                <div key={f.id} className="grid grid-cols-[1fr_2.5rem] sm:grid-cols-[2fr_1fr_1fr_2.5rem] gap-2">
+                                    <Input className={campo} aria-label="Qué es" placeholder="Harina, gaseosas, helados, colchón…" value={f.concepto} onChange={(e) => cambiarFila(f.id, { concepto: e.target.value })} />
+                                    <Button variant="ghost" size="icon" aria-label="Quitar" className="sm:order-last" onClick={() => cambiar({ ...datos, filas: datos.filas.filter((x) => x.id !== f.id) })}>
+                                        <Trash2 className="w-4 h-4" />
+                                    </Button>
+                                    <Input className={`${campo} col-span-2 sm:col-span-1`} aria-label="Cuánto" inputMode="numeric" placeholder="Cuánto" value={escrito(f.monto || undefined)} onChange={(e) => cambiarFila(f.id, { monto: num(e.target.value) })} />
+                                    <select className="col-span-2 sm:col-span-1 w-full min-w-0 h-10 rounded-xl border border-input bg-background px-2 text-sm" aria-label="Caja que paga" value={f.caja} onChange={(e) => cambiarFila(f.id, { caja: e.target.value })}>
+                                        {!bovedas.some((b) => b.nombre === f.caja) && <option value={f.caja}>{f.caja}</option>}
+                                        {bovedas.map((b) => <option key={b.id} value={b.nombre}>{b.nombre}</option>)}
+                                    </select>
+                                </div>
+                            ))}
+                            <Button variant="outline" size="sm" className="rounded-xl font-black text-xs" onClick={() => cambiar({ ...datos, filas: [...datos.filas, { id: generateUUID(), concepto: '', monto: 0, caja: bovedas[0]?.nombre || 'Principal' }] })}>
+                                + Agregar gasto
+                            </Button>
+                        </div>
+
+                        {r.cajas.length > 0 && (
+                            <div className="space-y-1">
+                                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Por caja</p>
+                                {r.cajas.map((c) => (
+                                    <div key={c.caja} className="flex justify-between gap-2 text-sm border-b border-slate-100 dark:border-slate-800 py-1">
+                                        <span className="font-bold truncate">{c.caja}</span>
+                                        <span className={`font-black shrink-0 ${color(c.tiene - c.necesita)}`}>
+                                            {c.tiene >= c.necesita ? 'sobra' : 'falta'} {formatCurrency(Math.abs(c.tiene - c.necesita))}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
