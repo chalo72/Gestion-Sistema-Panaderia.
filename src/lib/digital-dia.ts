@@ -1,5 +1,5 @@
 /**
- * Nequi y transferencia de un día llegan por dos caminos: el cierre de cada caja y «Ventas del día».
+ * La plata de un día (efectivo por caja, y lo digital junto) llega por dos caminos: el cierre de cada caja y «Ventas del día».
  * Se lleva lo declarado por cada uno (aunque no se deposite) y a la Bóveda solo entra lo que
  * haga subir el mayor de los dos totales. Así no importa el orden ni cuántos turnos haya.
  */

@@ -26,8 +26,11 @@ vi.mock('@/lib/supabase', () => ({ supabase: { from: vi.fn(() => ({ select: vi.f
 vi.mock('@/lib/security-agent', () => ({ procesarCuadreTurno: vi.fn() }));
 vi.mock('@/lib/finanzas-personales', () => ({ upsertCajaEnVentaDiaria: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+vi.mock('@/lib/boveda-pos-sync', () => ({ syncCierreCajaABoveda: vi.fn() }));
+vi.mock('@/lib/nequi-boveda', () => ({ guardarNequiEnBoveda: vi.fn(async () => 0) }));
 
 import { useVentas, avisarFalloNube } from './useVentas';
+import { syncCierreCajaABoveda } from '@/lib/boveda-pos-sync';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,6 +75,16 @@ describe('useVentas — caja activa ante cambios remotos', () => {
     sesionesNube = [caja('mia', 'cerrada'), caja('ajena-1')];
     await cambioRemotoDeCaja();
     expect(api.cajaActiva).toBeUndefined();
+  });
+
+  it('al cerrar guarda el efectivo contado en la bóveda, una sola vez', async () => {
+    act(() => api.setCajaActiva({ ...caja('mia'), cajaNombre: 'Helados' }));
+    await act(async () => { await api.cerrarCaja(60000, 'Prueba'); });
+    expect(syncCierreCajaABoveda).toHaveBeenCalledOnce();
+    expect(vi.mocked(syncCierreCajaABoveda).mock.calls[0][0]).toMatchObject({ nombreCaja: 'Helados', monto: 60000 });
+    act(() => api.setCajaActiva(caja('vieja', 'cerrada')));
+    await act(async () => { await api.cerrarCaja(60000, 'Prueba'); });
+    expect(syncCierreCajaABoveda).toHaveBeenCalledOnce();
   });
 
   it('no adopta la caja de otro dispositivo cuando no tengo ninguna activa', async () => {

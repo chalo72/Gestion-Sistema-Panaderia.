@@ -10,6 +10,7 @@ import {
     type TipoBoveda,
 } from '@/lib/boveda-store';
 import { declararDigital } from '@/lib/digital-dia';
+import { hoyLocal } from '@/lib/fecha-local';
 
 /** Cajas del arqueo POS (Ventas del día) — no son bóveda “libre”. */
 export const CAJAS_POS_DEFAULT = [
@@ -105,12 +106,17 @@ export const syncCierreCajaABoveda = (params: {
     monto: number;
     motivo: string;
     usuario: string;
+    /** Día de la caja (AAAA-MM-DD); por defecto hoy. */
+    fecha?: string;
 }): void => {
-    const monto = Math.round((Number(params.monto) || 0) * 100) / 100;
-    if (monto <= 0) return;
+    const contado = Math.round((Number(params.monto) || 0) * 100) / 100;
+    if (contado <= 0) return;
 
     const nombre = (params.nombreCaja || '').trim();
     const clave = claveCaja(nombre) || claveCaja('Principal');
+    // Si ese día ya se anotó en Ventas del día, solo entra lo que falte.
+    const monto = declararDigital(`${params.fecha || hoyLocal()}|${clave}`, 'cierre', contado);
+    if (monto <= 0) return;
     const boveda =
         getBovedas().find((b) => claveCaja(b.nombre) === clave) ||
         addBoveda({ nombre: nombre || 'Principal', tipo: 'Caja Fuerte' });
@@ -184,9 +190,11 @@ export const syncArqueoCajasABoveda = (params: {
                 return;
             }
 
+            // Lo que el cierre de esa caja ya guardó no se repite.
+            const falta = declararDigital(`${params.fecha}|${claveCaja(nombreCaja)}`, 'arqueo', monto);
             syncIngresoPosABoveda({
                 nombreCaja,
-                monto,
+                monto: falta,
                 motivo: motivoBase,
                 usuario: params.usuario,
                 metodoPago: 'Efectivo',
