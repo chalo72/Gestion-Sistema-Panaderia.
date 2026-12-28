@@ -5,17 +5,24 @@
 import { toast } from 'sonner';
 import { db } from '@/lib/database';
 import { addBoveda, addMovimientoBoveda, getBovedas, getMovimientosBoveda } from '@/lib/boveda-store';
-import { claveCaja } from '@/lib/boveda-pos-sync';
+import { claveCaja, digitalGuardado, PREFIJO_ARQUEO, PREFIJO_CIERRE_DIGITAL } from '@/lib/boveda-pos-sync';
+import { diaDeLaCaja, hoyLocal } from '@/lib/fecha-local';
 import { otrosMediosDeCaja } from '@/lib/efectivo-caja';
 import type { CajaSesion, Venta } from '@/types';
 
 export async function guardarNequiEnBoveda(caja: CajaSesion, usuario: string): Promise<number> {
     try {
-        const monto = Math.round(otrosMediosDeCaja(caja, (await db.getAllVentas()) as Venta[]) * 100) / 100;
-        if (monto <= 0) return 0;
+        const vendido = otrosMediosDeCaja(caja, (await db.getAllVentas()) as Venta[]);
+        if (vendido <= 0) return 0;
         // El id del turno en el motivo evita guardar dos veces el mismo cierre.
-        const motivo = `Nequi/tarjeta · Cierre ${caja.cajaNombre || 'Caja'} [${caja.id.slice(0, 8)}]`;
-        if (getMovimientosBoveda().some((m) => m.motivo === motivo)) return 0;
+        const turno = `[${caja.id.slice(0, 8)}]`;
+        if (getMovimientosBoveda().some((m) => m.motivo.includes(turno))) return 0;
+        const fecha = diaDeLaCaja(caja) || hoyLocal();
+        // Si ya se anotó en Ventas del día, solo entra lo que falte.
+        const yaEnArqueo = Math.max(0, digitalGuardado(PREFIJO_ARQUEO, fecha) - digitalGuardado(PREFIJO_CIERRE_DIGITAL, fecha));
+        const monto = Math.round(Math.max(0, vendido - yaEnArqueo) * 100) / 100;
+        if (monto <= 0) return 0;
+        const motivo = `${PREFIJO_CIERRE_DIGITAL} ${caja.cajaNombre || 'Caja'} (${fecha}) ${turno}`;
         const cuenta =
             getBovedas().find((b) => claveCaja(b.nombre) === claveCaja('Nequi')) ||
             addBoveda({ nombre: 'Nequi', tipo: 'Banco' });

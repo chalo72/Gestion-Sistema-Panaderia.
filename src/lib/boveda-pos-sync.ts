@@ -6,6 +6,7 @@ import {
     addBoveda,
     addMovimientoBoveda,
     getBovedas,
+    getMovimientosBoveda,
     type Boveda,
     type TipoBoveda,
 } from '@/lib/boveda-store';
@@ -156,6 +157,19 @@ export const syncEgresoDesdeBoveda = (params: {
     return boveda.id;
 };
 
+/**
+ * Nequi y transferencia de un día llegan por dos caminos (cierre de caja y Ventas del día):
+ * cada uno mira lo que ya guardó el otro para no anotar la misma plata dos veces.
+ */
+export const PREFIJO_CIERRE_DIGITAL = 'Nequi/tarjeta · Cierre';
+export const PREFIJO_ARQUEO = 'Arqueo de Caja';
+
+export const digitalGuardado = (prefijo: string, fecha: string): number =>
+    getMovimientosBoveda()
+        .filter((m) => m.motivo.startsWith(prefijo) && m.motivo.includes(`(${fecha})`))
+        .filter((m) => m.metodoPago === 'Nequi' || m.metodoPago === 'Transferencia')
+        .reduce((s, m) => s + m.monto, 0);
+
 /** Sincroniza el mapa de cajas de Ventas del día → bóveda. */
 export const syncArqueoCajasABoveda = (params: {
     cajas: Record<string, string | number> | undefined;
@@ -194,9 +208,14 @@ export const syncArqueoCajasABoveda = (params: {
         });
     }
 
+    // Lo que ese día ya guardaron los cierres de caja no se repite.
+    const yaEnCierres = Math.max(0, digitalGuardado(PREFIJO_CIERRE_DIGITAL, params.fecha) - digitalGuardado(PREFIJO_ARQUEO, params.fecha));
+    const nequi = Math.max(0, params.nequi - yaEnCierres);
+    const transferencia = Math.max(0, params.transferencia - Math.max(0, yaEnCierres - params.nequi));
+
     syncIngresoPosABoveda({
         nombreCaja: 'Nequi',
-        monto: params.nequi,
+        monto: nequi,
         motivo: motivoBase,
         usuario: params.usuario,
         metodoPago: 'Nequi',
@@ -204,7 +223,7 @@ export const syncArqueoCajasABoveda = (params: {
     });
     syncIngresoPosABoveda({
         nombreCaja: 'Transferencia',
-        monto: params.transferencia,
+        monto: transferencia,
         motivo: motivoBase,
         usuario: params.usuario,
         metodoPago: 'Transferencia',

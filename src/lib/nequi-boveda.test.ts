@@ -15,9 +15,13 @@ vi.mock('@/lib/database', () => ({
 }));
 
 import { getBovedas } from './boveda-store';
+import { syncArqueoCajasABoveda } from './boveda-pos-sync';
 import { guardarNequiEnBoveda } from './nequi-boveda';
 
 const cuentas = () => getBovedas().filter((b) => b.nombre === 'Nequi');
+const turno = { id: 'turno-1', fechaApertura: '2026-12-27T15:00:00.000Z' } as never;
+const anotarEnVentasDelDia = (nequi: number) =>
+    syncArqueoCajasABoveda({ cajas: {}, nequi, transferencia: 0, turno: 'Mañana', fecha: '2026-12-27', usuario: 'Prueba' });
 
 describe('Nequi al cerrar la caja', () => {
     beforeEach(() => localStorage.clear());
@@ -27,6 +31,16 @@ describe('Nequi al cerrar la caja', () => {
         expect(await guardarNequiEnBoveda(caja, 'Prueba')).toBe(45000);
         expect(await guardarNequiEnBoveda(caja, 'Prueba')).toBe(0);
         expect(cuentas().map((b) => [b.tipo, b.saldo])).toEqual([['Banco', 45000]]);
+    });
+
+    it('no anota dos veces lo mismo entre el cierre y Ventas del día, en cualquier orden', async () => {
+        await guardarNequiEnBoveda(turno, 'Prueba');
+        anotarEnVentasDelDia(50000);
+        expect(cuentas()[0].saldo).toBe(50000);
+        localStorage.clear();
+        anotarEnVentasDelDia(45000);
+        await guardarNequiEnBoveda(turno, 'Prueba');
+        expect(cuentas()[0].saldo).toBe(45000);
     });
 
     it('sin ventas de ese tipo no crea nada', async () => {
