@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Un solo análisis (Claude)
+- El veredicto y el detalle viven en Análisis Financiero (AnalisisNegocio); Bóveda solo muestra la plata.
+- Lo viejo queda tras «Ver los cálculos anteriores»; no se borró ningún dato.
+
 ## 2026-12-28 — Correcciones de la utilidad (Claude)
 - Los pagos de Nómina (sin estado) ya cuentan; el colchón no resta; sin datos clave no dice «Vas bien».
 - Aprobado por Gonzalo: Bóveda solo plata y el análisis en Análisis Financiero.
