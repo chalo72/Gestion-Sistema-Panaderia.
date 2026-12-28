@@ -69,11 +69,19 @@ export function repiteNomina(c: Pick<CompromisoFijo, 'nombre' | 'persona' | 'cat
     if (esCompromisoYaEnNomina(c)) return true;
     const activos = trabajadores.filter((t) => t.estado !== 'inactivo');
     if (!activos.length) return false;
+    // Ante la duda se suma: es peor borrar un gasto de verdad que contar un sueldo de más.
+    if (c.categoria === 'Arriendo') return false;
     if (c.categoria === 'Nómina') return true;
-    const texto = sinTildes(`${c.nombre || ''} ${c.persona || ''}`);
-    if (/\b(vendedor[ae]?s?|panader[oa]s?|ayudantes?|nomina|sueldos?|salarios?|fin de semana)\b/.test(texto)) return true;
-    const palabras = new Set(texto.split(/[^a-z0-9]+/));
-    return activos.some((t) => palabras.has(sinTildes(t.nombre).trim().split(/\s+/)[0]));
+    const texto = sinTildes(c.nombre || '').trim();
+    if (/^(vendedor[ae]?s?|panader[oa]s?|ayudantes?|nomina|sueldos?|salarios?)\b/.test(texto)) return true;
+    if (/^fin de semana( \d+)?$/.test(texto)) return true;
+    // El nombre de alguien solo cuenta si el renglón es básicamente ese nombre («Angela semana 2»).
+    const base = texto.replace(/\b(semana|quincena)\b|\d+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!base || /^(luz|agua|gas|internet)$/.test(base)) return false;
+    return activos.some((t) => {
+        const nombre = sinTildes(t.nombre || '').trim();
+        return !!nombre && (base === nombre || base === nombre.split(/\s+/)[0]);
+    });
 }
 
 export const fijosQuincena = (compromisos: CompromisoFijo[]): number =>

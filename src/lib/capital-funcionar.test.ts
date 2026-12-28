@@ -116,4 +116,12 @@ describe('repiteNomina', () => {
         ['Arriendo panadería', 'Luz', 'Agua'].forEach((n) => expect(repiteNomina(c(n), gente)).toBe(false));
         expect(repiteNomina(c('Vendedor semana 3'), [])).toBe(false);
     });
+
+    it('no borra gastos de verdad que se parecen a un nombre u oficio', () => {
+        const otros = [{ nombre: 'Luz Marina' }, { nombre: 'Andrea' }, { nombre: '' }];
+        ['Luz', 'Préstamo Andrea', 'Arriendo horno panadero', 'Vigilancia fin de semana', 'Seguridad social ayudantes', 'Agua']
+            .forEach((n) => expect(repiteNomina(c(n), otros)).toBe(false));
+        expect(repiteNomina(c('Andrea semana 2'), otros)).toBe(true);
+        expect(repiteNomina({ nombre: 'Vendedor local', categoria: 'Arriendo' }, otros)).toBe(false);
+    });
 });

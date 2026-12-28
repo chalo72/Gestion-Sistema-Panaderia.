@@ -257,7 +257,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Nómina por quincena: {formatCurrency(r.nomina)}</p>
                             {activos.length === 0 && <p className="text-xs text-slate-500">En este aparato no hay trabajadores registrados.</p>}
                             {activos.length > 0 && <p className="text-xs text-slate-500">Para cambiar un sueldo, escribe encima (es el sueldo del mes).</p>}
-                            {[...activos].sort((a, b) => a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es')).map((t) => editable(t.id, t.nombre, `${OFICIO[t.rol] || t.rol || 'Sin oficio'} · ${formatCurrency(Math.round((Number(t.salarioBase) || 0) / 2))} por quincena`, Number(t.salarioBase) || 0, (m) => cambiarSueldo(t, m)))}
+                            {[...activos].sort((a, b) => (a.rol || '').localeCompare(b.rol || '') || a.nombre.localeCompare(b.nombre, 'es')).map((t) => editable(t.id, t.nombre, `${OFICIO[t.rol] || t.rol || 'Sin oficio'} · ${formatCurrency(Math.round((Number(t.salarioBase) || 0) / 2))} por quincena`, Number(t.salarioBase) || 0, (m) => cambiarSueldo(t, m)))}
                             {aMano('nomina', nominaAuto)}
                             {repetidos.length > 0 && (
                                 <p className="text-xs text-slate-500">No se suman, porque la nómina ya cuenta: {repetidos.map((c) => c.nombre).join(', ')}.</p>
