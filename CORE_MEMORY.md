@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Utilidad, semáforo y edición en «Mi capital» (Claude)
+- «Cuánto me queda» (14 días) con veredicto y «Dónde mirar» (src/lib/utilidad.ts).
+- Sueldos y compromisos fijos se editan en la tarjeta; se pueden agregar fijos ahí.
+- Sin publicar todavía.
+
 ## 2026-12-28 — Detalle de nómina y fijos en «Mi capital» (Claude)
 - Resumen visible (nómina, arriendo y servicios, proveedores y otros) y detalle por persona, compromiso y pago.
 

@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/database', () => ({ db: {} }));
+
+import { dia } from './capital-funcionar';
+import { calcularUtilidad, salidasSinAnotar, ventasPorDia } from './utilidad';
+
+const fecha = (n: number) => new Date(Date.UTC(2026, 11, 28 - n)).toISOString().slice(0, 10);
+const debe = { nomina: 300000, fijos: 100000, otros: 400000 };
+const base = { gastos: [], pagos: [], proveedores: [], debe, hoy: '2026-12-28' };
+
+describe('utilidad', () => {
+    it('no cuenta dos veces la venta que está en la caja y en «Ventas del día»', () => {
+        const caja = { estado: 'cerrada', fechaApertura: `${fecha(1)}T12:00:00`, montoApertura: 50000, montoCierre: 150000 };
+        const r = ventasPorDia([caja, { ...caja, estado: 'abierta' }], [{ fecha: fecha(1), total: 90000 }]);
+        expect(r.get(dia(fecha(1)))).toBe(100000);
+    });
+
+    it('da el veredicto solo con días suficientes, sin contar hoy', () => {
+        const ventas = (cuantos: number, cada: number) => new Map(Array.from({ length: cuantos }, (_, i) => [dia(fecha(i + 1)), cada]));
+        expect(calcularUtilidad({ ...base, ventas: ventas(5, 100000) }).color).toBe('sin-datos');
+        expect(calcularUtilidad({ ...base, ventas: ventas(14, 50000) }).color).toBe('rojo');
+        expect(calcularUtilidad({ ...base, ventas: ventas(14, 60000) }).color).toBe('amarillo');
+        const bien = calcularUtilidad({ ...base, ventas: ventas(14, 100000).set(dia(fecha(0)), 999999) });
+        expect([bien.color, bien.utilidad]).toEqual(['verde', 600000]);
+    });
+
+    it('avisa de lo que salió de caja sin anotar, sin contar gastos ni préstamos', () => {
+        const movimientos = [
+            { id: 'a', tipo: 'salida', monto: 80000, motivo: 'Gas' },
+            { id: 'gasto-1', tipo: 'salida', monto: 5000 },
+            { id: 'b', tipo: 'salida', monto: 7000, motivo: 'Préstamo a Helados' },
+            { id: 'c', tipo: 'entrada', monto: 9000 },
+        ];
+        expect(salidasSinAnotar([{ fechaApertura: `${fecha(2)}T12:00:00`, movimientos }], '2026-12-28')).toBe(80000);
+    });
+
+    it('toma lo anotado cuando es más que lo previsto', () => {
+        const gastos = [{ monto: 500000, fecha: fecha(3), estado: 'pagado', categoria: 'Nómina' }];
+        expect(calcularUtilidad({ ...base, gastos, ventas: new Map() }).costos).toEqual({ nomina: 500000, fijos: 100000, otros: 400000 });
+    });
+});

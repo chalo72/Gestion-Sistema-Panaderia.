@@ -116,7 +116,7 @@ export function calcularCapital(params: {
 
 const SEMANAS_QUE_SE_MIRAN = 8;
 // Una fecha con hora se pasa al día de aquí; en UTC, de noche ya sería "mañana".
-const dia = (fecha: string) =>
+export const dia = (fecha: string) =>
     Date.parse(`${(fecha || '').length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
 
 export interface PagadoProveedor { id: string; nombre: string; pagos: number; total: number; porSemana: number | null }
