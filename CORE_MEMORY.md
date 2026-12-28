@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-27 — «Cuadrar todas» las cajas (Claude)
+- Bóveda → «Cuadrar todas»: se escribe lo que hay; vacío no cambia, 0 = caja vacía. La diferencia queda como movimiento «Salidas sin anotar» o «Sobrante» (NO crea gasto, para no duplicar).
+- Lógica en `src/lib/cuadrar-cajas.ts` (+ test), ventana `components/boveda/CuadrarCajas.tsx`.
+
 ## 2026-12-27 — Botón «Pagar» desde una caja (Claude)
 - Bóveda → «Pagar» (arriba o en cada caja): anota el gasto y descuenta la caja. Si no alcanza, otra completa; Principal y Helados no prestan.
 - Lógica en `src/lib/pagar-desde-caja.ts` (+ test), ventana en `components/boveda/PagarDesdeCaja.tsx`. La nómina NO se paga aquí (se paga en Nómina).

@@ -22,6 +22,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { consultarAgente } from '@/constants/agentes';
 import { FlujoCajaProyector } from '@/components/boveda/FlujoCaja';
 import { PagarDesdeCaja } from '@/components/boveda/PagarDesdeCaja';
+import { CuadrarCajas } from '@/components/boveda/CuadrarCajas';
 import { hoyLocal } from '@/lib/fecha-local';
 
 export default function BovedaPage() {
@@ -30,6 +31,7 @@ export default function BovedaPage() {
   const [movimientos, setMovimientos] = useState<MovimientoBoveda[]>([]);
   // Caja desde la que se está pagando (null = ventana cerrada, '' = sin escoger)
   const [pagarDesde, setPagarDesde] = useState<string | null>(null);
+  const [cuadrando, setCuadrando] = useState(false);
   
   // Modal states
   const [showNuevaBoveda, setShowNuevaBoveda] = useState(false);
@@ -359,6 +361,9 @@ export default function BovedaPage() {
           <div className="flex gap-2 flex-wrap sm:flex-nowrap overflow-x-auto no-scrollbar w-full sm:w-auto pb-1">
             <Button onClick={() => setPagarDesde('')} className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 bg-rose-600 hover:bg-rose-700 text-white gap-2 shrink-0">
               <TrendingDown className="w-4 h-4" /> Pagar
+            </Button>
+            <Button onClick={() => setCuadrando(true)} className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 bg-emerald-600 hover:bg-emerald-700 text-white gap-2 shrink-0">
+              <CheckCircle className="w-4 h-4" /> Cuadrar todas
             </Button>
             <Button onClick={handleExportarRespaldo} variant="outline" className="rounded-xl font-black text-xs uppercase h-10 sm:h-11 border-slate-200 text-slate-600 hover:bg-slate-50 gap-2 shrink-0">
               <Download className="w-4 h-4" /> Exportar
@@ -780,6 +785,14 @@ export default function BovedaPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <CuadrarCajas
+        abierta={cuadrando}
+        bovedas={bovedas}
+        usuarioNombre={usuario?.nombre || 'Administrador'}
+        onCerrar={() => setCuadrando(false)}
+        onGuardado={loadData}
+      />
 
       <PagarDesdeCaja
         cajaId={pagarDesde}
