@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { db } from '@/lib/database';
-import { compromisoAMensual, esCompromisoYaEnNomina, getCompromisos } from '@/lib/finanzas-personales';
+import { addCompromiso, compromisoAMensual, esCompromisoYaEnNomina, getCompromisos, updateCompromiso } from '@/lib/finanzas-personales';
 import { generateUUID } from '@/lib/safe-utils';
 import { corregirPago } from '@/lib/corregir-pago';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import {
     mismoNombre, nominaQuincena, pagadoPorProveedor, pagosDeProveedores, pagosFijos, porQuincena,
     type CapitalGuardado, type GastoQuincena, type Pago,
 } from '@/lib/capital-funcionar';
+import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
 import type { Gasto, Trabajador } from '@/types';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
@@ -51,6 +52,8 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
         window.addEventListener('nexus-realtime-change', cargar);
         return () => window.removeEventListener('nexus-realtime-change', cargar);
     }, []);
+
+    const [nuevoFijo, setNuevoFijo] = useState({ nombre: '', monto: '' });
 
     const activos = trabajadores.filter((t) => t.estado !== 'inactivo');
     const nominaAuto = nominaQuincena(activos);
@@ -138,23 +141,58 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
         </div>
     );
     const CADA: Record<string, string> = { mensual: 'al mes', quincenal: 'cada quincena', solo_q1: 'en la 1ra quincena', solo_q2: 'en la 2da quincena' };
-    const casilla = (clave: 'nomina' | 'fijos', titulo: string, auto: number) => (
-        <>
-        {datos[clave] !== undefined && (
+    // Lo escrito a mano de antes: solo se ofrece quitarlo, para que mande el detalle.
+    const aMano = (clave: 'nomina' | 'fijos', auto: number) => datos[clave] !== undefined && (
+        <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-2 space-y-1">
             <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                Está escrito a mano. La app calcula {formatCurrency(auto)}; borra la casilla para volver a eso.
+                Hay una cifra puesta a mano. El detalle suma {formatCurrency(auto)}.
             </p>
-        )}
-        <Input
-            inputMode="numeric"
-            aria-label={titulo}
-            className={campo}
-            value={escrito(datos[clave])}
-            placeholder="Escribe aquí solo si quieres cambiarlo"
-            onChange={(e) => cambiar({ ...datos, [clave]: e.target.value ? num(e.target.value) : undefined })}
-        />
-        </>
+            <Button variant="outline" className="h-9 rounded-xl text-xs" onClick={() => cambiar({ ...datos, [clave]: undefined })}>
+                Usar {formatCurrency(auto)}
+            </Button>
+        </div>
     );
+
+    const editable = (clave: string, nombre: string, detalle: string, valor: number, guardar: (monto: number) => void) => (
+        <div key={clave} className="flex items-center justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+            <span className="min-w-0 text-sm">
+                <span className="block font-bold truncate">{nombre}</span>
+                <span className="block text-xs text-slate-500">{detalle}</span>
+            </span>
+            <Input
+                key={`${clave}-${valor}`}
+                inputMode="numeric"
+                aria-label={`Cambiar ${nombre}`}
+                className={`${campo} w-32 shrink-0 text-right font-black`}
+                defaultValue={escrito(valor || undefined)}
+                placeholder="Escribir"
+                onBlur={(e) => {
+                    const monto = num(e.target.value);
+                    if (monto && monto !== valor && window.confirm(`${nombre}: cambiar a ${formatCurrency(monto)}. ¿Guardar?`)) guardar(monto);
+                    else e.target.value = String(escrito(valor || undefined) ?? '');
+                }}
+            />
+        </div>
+    );
+
+    const cambiarSueldo = async (t: Trabajador, salarioBase: number) => {
+        try {
+            const nuevo = { ...t, salarioBase };
+            await db.updateTrabajador(nuevo);
+            setTrabajadores((l) => l.map((x) => (x.id === t.id ? nuevo : x)));
+            toast.success('Sueldo guardado en Nómina');
+        } catch {
+            toast.error('No se pudo guardar el sueldo');
+        }
+    };
+
+    const agregarFijo = () => {
+        const nombre = nuevoFijo.nombre.trim();
+        const monto = num(nuevoFijo.monto);
+        if (!nombre || !monto) { toast.error('Escribe el nombre y cuánto es al mes'); return; }
+        addCompromiso({ nombre, monto, categoria: /arriendo/i.test(nombre) ? 'Arriendo' : 'Servicios', diaDeCobro: 1, frecuencia: 'mensual', activo: true });
+        setNuevoFijo({ nombre: '', monto: '' });
+    };
 
     return (
         <Card className="rounded-3xl">
@@ -194,6 +232,11 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                     </p>
                 ))}
 
+                <UtilidadSemaforo
+                    gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
+                    debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos }}
+                />
+
                 <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">
                     Llegó y pagué
                 </Button>
@@ -203,15 +246,15 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                         <div className="space-y-2">
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Nómina por quincena: {formatCurrency(r.nomina)}</p>
                             {activos.length === 0 && <p className="text-xs text-slate-500">En este aparato no hay trabajadores registrados.</p>}
-                            {activos.map((t) => linea(t.nombre, t.salarioBase ? `${formatCurrency(t.salarioBase)} al mes` : 'sin sueldo registrado', Math.round((Number(t.salarioBase) || 0) / 2), t.id))}
-                            {casilla('nomina', 'Nómina (quincena)', nominaAuto)}
-                            <p className="text-xs text-slate-500">Los sueldos se cambian en Nómina.</p>
+                            {activos.length > 0 && <p className="text-xs text-slate-500">Para cambiar un sueldo, escribe encima (es el sueldo del mes).</p>}
+                            {activos.map((t) => editable(t.id, t.nombre, `${formatCurrency(Math.round((Number(t.salarioBase) || 0) / 2))} por quincena`, Number(t.salarioBase) || 0, (m) => cambiarSueldo(t, m)))}
+                            {aMano('nomina', nominaAuto)}
                         </div>
 
                         <div className="space-y-2">
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Arriendo y servicios por quincena: {formatCurrency(r.fijos)}</p>
-                            {compromisos.length > 0 && <p className="text-xs text-slate-500">Compromisos fijos (se cambian en Reportes):</p>}
-                            {compromisos.map((c) => linea(c.nombre, `${formatCurrency(c.monto)} ${CADA[c.frecuencia || 'mensual'] || 'al mes'}`, Math.round(compromisoAMensual(c) / 2), c.id))}
+                            {compromisos.length > 0 && <p className="text-xs text-slate-500">Lo fijo. Para cambiarlo, escribe encima:</p>}
+                            {compromisos.map((c) => editable(c.id, c.nombre, `${CADA[c.frecuencia || 'mensual'] || 'al mes'} · ${formatCurrency(Math.round(compromisoAMensual(c) / 2))} por quincena`, c.monto, (m) => { updateCompromiso(c.id, { monto: m }); setNuevoFijo((n) => ({ ...n })); }))}
                             {fijosPagados.length > 0 && <p className="text-xs text-slate-500">Pagado en los últimos 30 días (cuenta la mitad):</p>}
                             {fijosPagados.map((g) => linea(g.descripcion, new Date(g.fecha.length > 10 ? g.fecha : `${g.fecha}T12:00:00`).toLocaleDateString('es-CO'), g.monto, g.id))}
                             {!compromisos.length && !fijosPagados.length && (
@@ -220,7 +263,13 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                             {datos.fijos === undefined && compromisos.length > 0 && fijosPagados.length > 0 && (
                                 <p className="text-xs text-slate-500">Se usa el mayor de los dos, para no contar doble.</p>
                             )}
-                            {casilla('fijos', 'Arriendo, servicios y cuotas', fijosAuto)}
+                            <p className="text-xs text-slate-500">Agregar arriendo, luz, agua u otro fijo (valor al mes):</p>
+                            <div className="flex flex-wrap gap-2">
+                                <Input aria-label="Nombre del gasto fijo" className={`${campo} w-full`} placeholder="Nombre: arriendo, luz, agua..." value={nuevoFijo.nombre} onChange={(e) => setNuevoFijo({ ...nuevoFijo, nombre: e.target.value })} />
+                                <Input aria-label="Valor al mes" inputMode="numeric" className={`${campo} flex-1 min-w-0`} placeholder="Valor al mes" value={nuevoFijo.monto} onChange={(e) => setNuevoFijo({ ...nuevoFijo, monto: e.target.value })} />
+                                <Button variant="outline" className="h-10 rounded-xl shrink-0" onClick={agregarFijo}>Agregar</Button>
+                            </div>
+                            {aMano('fijos', fijosAuto)}
                         </div>
 
                         <div className="space-y-3">
