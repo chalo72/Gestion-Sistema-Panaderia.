@@ -432,14 +432,10 @@ export default function BovedaPage() {
           </CardContent>
         </Card>
 
-        <CapitalFuncionar bovedas={bovedas} formatCurrency={formatCurrency} onPagar={() => setPagarDesde('')} onCambio={loadData} usuario={usuario?.nombre || 'Administrador'} />
+        <CapitalFuncionar modo="plata" bovedas={bovedas} formatCurrency={formatCurrency} onPagar={() => setPagarDesde('')} onCambio={loadData} usuario={usuario?.nombre || 'Administrador'} />
 
         {/* TABS DE BÓVEDAS Y PROVISIONES */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-6">
-            <TabsTrigger value="cuentas" className="text-sm font-bold uppercase tracking-wider">Cuentas Internas</TabsTrigger>
-            <TabsTrigger value="proyeccion" className="text-sm font-bold uppercase tracking-wider">Flujo y Provisiones</TabsTrigger>
-          </TabsList>
 
           <TabsContent value="cuentas" className="mt-0 space-y-8">
             {/* GRILLA DE BÓVEDAS */}

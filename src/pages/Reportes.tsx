@@ -406,7 +406,7 @@ export default function Reportes(props: ReportesProps) {
                 )}
             </header>
 
-            {!esLibretaHorno && (
+            {!esLibretaHorno && activeTab !== 'quincena' && (
             <>
             {/* ── PULSO FINANCIERO ── Banner siempre visible */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -506,15 +506,6 @@ export default function Reportes(props: ReportesProps) {
                     <TabsTrigger value="consejero-ia" className="rounded-xl h-10 px-4 font-black uppercase text-xs tracking-widest data-[state=active]:bg-violet-600 data-[state=active]:text-white">
                         <Brain className="w-4 h-4 mr-2" />
                         Consejero IA
-                    </TabsTrigger>
-                    <TabsTrigger value="tablero-total" className="rounded-xl h-10 px-4 font-black uppercase text-xs tracking-widest data-[state=active]:bg-rose-600 data-[state=active]:text-white gap-2">
-                        <Shield className="w-4 h-4" />
-                        Tablero Total
-                        {alertasAutomaticas.filter(a => a.nivel === 'critico').length > 0 && (
-                            <span className="text-[9px] font-black bg-rose-500 text-white px-1.5 py-0.5 rounded-full">
-                                {alertasAutomaticas.filter(a => a.nivel === 'critico').length}
-                            </span>
-                        )}
                     </TabsTrigger>
                     </>
                     )}

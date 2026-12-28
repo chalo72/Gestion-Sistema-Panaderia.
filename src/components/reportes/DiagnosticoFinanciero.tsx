@@ -1,3 +1,4 @@
+import { AnalisisNegocio } from '@/components/reportes/AnalisisNegocio';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -1456,6 +1457,8 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
     
     /** Menú de accesos rápidos de Gestión de Control de Datos: null = pantalla de botones, o el bloque abierto. */
     const [vista, setVista] = useState<string | null>(null);
+    // Los cálculos anteriores quedan a un toque: el veredicto de arriba es el que manda.
+    const [verAnterior, setVerAnterior] = useState(false);
     // Estados para hacer colapsables las demás tarjetas principales
     const [estadoExpanded, setEstadoExpanded] = useState(false);
     const [semaforoExpanded, setSemaforoExpanded] = useState(false);
@@ -1667,7 +1670,18 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     )}
 
                     {/* ── ZONA FINANCIERA (oculta al panadero) ── */}
+                    {!modoLibretaHorno && puedeVerSupervivencia && vista === null && (
+                    <>
+                        <AnalisisNegocio formatCurrency={formatCurrency} />
+                        <button type="button" onClick={() => setVerAnterior(!verAnterior)} className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 px-4 py-3 text-sm font-black text-slate-600 dark:text-slate-300">
+                            {verAnterior ? 'Ocultar los cálculos anteriores' : 'Ver los cálculos anteriores'}
+                        </button>
+                    </>
+                    )}
+
                     {!modoLibretaHorno && (
+                    <>
+                    {verAnterior && (
                     <>
                     {/* ── ZONA 1: ENCABEZADO INTELIGENTE ── */}
                     <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-card/60 px-4 py-3 rounded-2xl border border-slate-200 dark:border-white/5 shadow-sm">
@@ -1947,6 +1961,9 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     </div>
                     )}
 
+                    </>
+                    )}
+
                     {vista === 'gasto' && (
                     <>
                     <button type="button" onClick={() => setVista(null)} className="text-[11px] font-black uppercase tracking-widest text-emerald-500 hover:text-emerald-600 flex items-center gap-1 mb-2">
@@ -2168,6 +2185,8 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                         <p className="text-2xl font-black text-slate-950">Comparar cajas</p>
                         <p className="text-lg font-bold text-slate-950">Hoy, ayer y anteayer. Mañana, tarde y noche. Quincenas, días bajos y bajones.</p>
                     </button>
+                    {verAnterior && (
+                    <>
                     {/* ── ESTADO FINANCIERO DEL NEGOCIO (P&L) ── */}
                     <Card className="rounded-3xl border border-cyan-500/20 bg-gradient-to-br from-cyan-950/10 to-blue-950/5 shadow-xl overflow-hidden relative">
                         <div className="absolute top-0 right-0 p-4 opacity-10">
@@ -2398,6 +2417,8 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     })()}
                     </>
                     )}
+                    </>
+                    )}
 
                     {vista === null && (
                     <div className="space-y-5 mt-2">
@@ -2477,6 +2498,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     {semaforoExpanded && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Semáforo de Utilidad - Rediseñado para Claridad */}
+                        {verAnterior && (
                         <Card className={cn(
                             "rounded-3xl border-2 overflow-hidden relative",
                             proyeccionQuincena.alcanza
@@ -2531,7 +2553,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                                 </div>
                             </CardContent>
                         </Card>
-
+                        )}
 
                         {/* Sobres de Ahorro */}
                         <Card className="rounded-3xl border-2 border-violet-500/30 bg-gradient-to-b from-violet-500/5 to-transparent dark:from-violet-500/10">
@@ -3011,10 +3033,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                         <Card className="rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                             <button type="button" onClick={() => setPanoramaAbierto(v => !v)} className="w-full text-left px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50">
                                 <div className="min-w-0">
-                                    <p className="text-xl font-black text-slate-950">Realidad de esta quincena</p>
-                                    <p className={cn("text-2xl font-black", (panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 - panoramaNegocio.gastadoQ1 : panoramaNegocio.ventasQ2 - panoramaNegocio.gastadoQ2) >= 0 ? "text-emerald-800" : "text-rose-700")}>
-                                        Queda {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 - panoramaNegocio.gastadoQ1 : panoramaNegocio.ventasQ2 - panoramaNegocio.gastadoQ2)}
-                                    </p>
+                                    <p className="text-xl font-black text-slate-950">Ventas y gastos de la quincena</p>
                                     <p className="text-base font-bold text-slate-950">
                                         Entró {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 : panoramaNegocio.ventasQ2)}
                                         {' · '}Salió {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.gastadoQ1 : panoramaNegocio.gastadoQ2)}

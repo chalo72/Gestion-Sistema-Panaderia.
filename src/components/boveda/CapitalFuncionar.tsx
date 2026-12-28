@@ -20,8 +20,10 @@ import type { Gasto, Trabajador } from '@/types';
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const escrito = (n?: number) => (n === undefined ? '' : n.toLocaleString('es-CO'));
 
-export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, usuario }: {
-    onPagar: () => void;
+export function CapitalFuncionar({ modo, bovedas, formatCurrency, onPagar, onCambio, usuario }: {
+    /** «plata» va en Bóveda; «analisis» en Análisis Financiero. */
+    modo: 'plata' | 'analisis';
+    onPagar?: () => void;
     onCambio: () => void;
     usuario: string;
     bovedas: { id: string; nombre: string; saldo: number }[];
@@ -210,14 +212,16 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
     return (
         <Card className="rounded-3xl">
             <CardContent className="p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                    <div>
-                        <h3 className="font-black text-slate-900 dark:text-white">Mi capital para funcionar</h3>
-                        <p className="text-xs text-slate-500">Por quincena, sin contar tu sueldo.</p>
-                    </div>
-                    <Button variant="outline" size="sm" onClick={() => setAbierto(!abierto)} className="rounded-xl font-black text-xs shrink-0">
-                        {abierto ? 'Cerrar' : 'Ver y editar'}
-                    </Button>
+                {modo === 'analisis' && (
+                    <UtilidadSemaforo
+                        gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
+                        debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
+                    />
+                )}
+
+                <div>
+                    <h3 className="font-black text-slate-900 dark:text-white">{modo === 'plata' ? 'Mi plata' : 'Para esta quincena'}</h3>
+                    <p className="text-xs text-slate-500">Lo que hay que tener, sin contar tu sueldo, contra lo que hay en las cajas.</p>
                 </div>
 
                 <div className="grid sm:grid-cols-3 gap-1 sm:gap-2">
@@ -228,33 +232,38 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                         : r.faltan.length === 0 && cifra('Me sobra', r.diferencia, color(r.diferencia))}
                 </div>
 
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 px-3 py-1">
-                    {linea('Nómina', datos.nomina !== undefined ? 'escrito a mano' : `${activos.length} ${activos.length === 1 ? 'persona' : 'personas'}`, r.nomina, 'n')}
-                    {linea('Arriendo, servicios y cuotas', datos.fijos !== undefined ? 'escrito a mano' : '', r.fijos, 'f')}
-                    {linea('Proveedores y otros', '', r.necesito - r.nomina - r.fijos, 'p')}
-                </div>
-
                 {r.faltan.length > 0 && (
                     <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                        Falta anotar {r.faltan.join(', ')}. Todavía no se sabe cuánto es ganancia.
+                        Falta anotar {r.faltan.join(', ')}. La cifra real puede ser mayor.
                     </p>
                 )}
-                {!abierto && r.cajas.filter((c) => c.tiene < c.necesita).map((c) => (
-                    <p key={c.caja} className={`text-xs font-bold ${color(-1)}`}>
-                        A {c.caja} le falta {formatCurrency(c.necesita - c.tiene)}
-                    </p>
-                ))}
 
-                <UtilidadSemaforo
-                    gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
-                    debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
-                />
+                {modo === 'plata' ? (
+                    <>
+                        {r.cajas.filter((c) => c.tiene < c.necesita).map((c) => (
+                            <p key={c.caja} className={`text-xs font-bold ${color(-1)}`}>
+                                A {c.caja} le falta {formatCurrency(c.necesita - c.tiene)}
+                            </p>
+                        ))}
+                        <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">
+                            Llegó y pagué
+                        </Button>
+                        <p className="text-xs text-slate-500">Si vas ganando y de dónde sale cada cifra: en Análisis Financiero.</p>
+                    </>
+                ) : (
+                    <>
+                        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 px-3 py-1">
+                            {linea('Nómina', datos.nomina !== undefined ? 'escrito a mano' : `${activos.length} ${activos.length === 1 ? 'persona' : 'personas'}`, r.nomina, 'n')}
+                            {linea('Arriendo, servicios y cuotas', datos.fijos !== undefined ? 'escrito a mano' : '', r.fijos, 'f')}
+                            {linea('Proveedores y otros', '', r.necesito - r.nomina - r.fijos, 'p')}
+                        </div>
+                        <Button variant="outline" onClick={() => setAbierto(!abierto)} className="w-full h-11 rounded-xl font-black">
+                            {abierto ? 'Cerrar el detalle' : 'Ver de dónde sale y cambiar'}
+                        </Button>
+                    </>
+                )}
 
-                <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">
-                    Llegó y pagué
-                </Button>
-
-                {abierto && (
+                {modo === 'analisis' && abierto && (
                     <div className="space-y-4">
                         <div className="space-y-2">
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Nómina por quincena: {formatCurrency(r.nomina)}</p>

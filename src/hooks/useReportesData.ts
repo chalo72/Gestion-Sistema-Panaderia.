@@ -488,7 +488,7 @@ export function useReportesData(props: ReportesProps) {
             const t = sessionStorage.getItem('dp_reportes_abrir_tab');
             if (t) { sessionStorage.removeItem('dp_reportes_abrir_tab'); return t; }
         } catch { /* sin storage */ }
-        return 'resumen';
+        return 'quincena';
     });
     
     // ── ESTADOS DE IA ──
