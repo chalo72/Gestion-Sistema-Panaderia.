@@ -137,16 +137,23 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
             <span className="font-black shrink-0">{formatCurrency(valor)}</span>
         </div>
     );
+    const CADA: Record<string, string> = { mensual: 'al mes', quincenal: 'cada quincena', solo_q1: 'en la 1ra quincena', solo_q2: 'en la 2da quincena' };
     const casilla = (clave: 'nomina' | 'fijos', titulo: string, auto: number) => (
+        <>
+        {datos[clave] !== undefined && (
+            <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                Está escrito a mano. La app calcula {formatCurrency(auto)}; borra la casilla para volver a eso.
+            </p>
+        )}
         <Input
             inputMode="numeric"
             aria-label={titulo}
             className={campo}
             value={escrito(datos[clave])}
             placeholder="Escribe aquí solo si quieres cambiarlo"
-            title={`La app calcula ${formatCurrency(auto)}`}
             onChange={(e) => cambiar({ ...datos, [clave]: e.target.value ? num(e.target.value) : undefined })}
         />
+        </>
     );
 
     return (
@@ -171,8 +178,8 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                 </div>
 
                 <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 px-3 py-1">
-                    {linea('Nómina', `${activos.length} ${activos.length === 1 ? 'persona' : 'personas'}`, r.nomina, 'n')}
-                    {linea('Arriendo y servicios', '', r.fijos, 'f')}
+                    {linea('Nómina', datos.nomina !== undefined ? 'escrito a mano' : `${activos.length} ${activos.length === 1 ? 'persona' : 'personas'}`, r.nomina, 'n')}
+                    {linea('Arriendo, servicios y cuotas', datos.fijos !== undefined ? 'escrito a mano' : '', r.fijos, 'f')}
                     {linea('Proveedores y otros', '', r.necesito - r.nomina - r.fijos, 'p')}
                 </div>
 
@@ -204,13 +211,13 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                         <div className="space-y-2">
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Arriendo y servicios por quincena: {formatCurrency(r.fijos)}</p>
                             {compromisos.length > 0 && <p className="text-xs text-slate-500">Compromisos fijos (se cambian en Reportes):</p>}
-                            {compromisos.map((c) => linea(c.nombre, `${formatCurrency(c.monto)} ${c.frecuencia}`, Math.round(compromisoAMensual(c) / 2), c.id))}
+                            {compromisos.map((c) => linea(c.nombre, `${formatCurrency(c.monto)} ${CADA[c.frecuencia || 'mensual'] || 'al mes'}`, Math.round(compromisoAMensual(c) / 2), c.id))}
                             {fijosPagados.length > 0 && <p className="text-xs text-slate-500">Pagado en los últimos 30 días (cuenta la mitad):</p>}
-                            {fijosPagados.map((g) => linea(g.descripcion, g.fecha.slice(0, 10), g.monto, g.id))}
+                            {fijosPagados.map((g) => linea(g.descripcion, new Date(g.fecha.length > 10 ? g.fecha : `${g.fecha}T12:00:00`).toLocaleDateString('es-CO'), g.monto, g.id))}
                             {!compromisos.length && !fijosPagados.length && (
                                 <p className="text-xs text-slate-500">En este aparato no hay compromisos ni pagos de arriendo o servicios.</p>
                             )}
-                            {compromisos.length > 0 && fijosPagados.length > 0 && (
+                            {datos.fijos === undefined && compromisos.length > 0 && fijosPagados.length > 0 && (
                                 <p className="text-xs text-slate-500">Se usa el mayor de los dos, para no contar doble.</p>
                             )}
                             {casilla('fijos', 'Arriendo, servicios y cuotas', fijosAuto)}
