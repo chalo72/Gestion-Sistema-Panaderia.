@@ -1679,7 +1679,9 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     </>
                     )}
 
-                    {!modoLibretaHorno && verAnterior && (
+                    {!modoLibretaHorno && (
+                    <>
+                    {verAnterior && (
                     <>
                     {/* ── ZONA 1: ENCABEZADO INTELIGENTE ── */}
                     <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-card/60 px-4 py-3 rounded-2xl border border-slate-200 dark:border-white/5 shadow-sm">
@@ -1959,6 +1961,9 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     </div>
                     )}
 
+                    </>
+                    )}
+
                     {vista === 'gasto' && (
                     <>
                     <button type="button" onClick={() => setVista(null)} className="text-[11px] font-black uppercase tracking-widest text-emerald-500 hover:text-emerald-600 flex items-center gap-1 mb-2">
@@ -2180,7 +2185,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                         <p className="text-2xl font-black text-slate-950">Comparar cajas</p>
                         <p className="text-lg font-bold text-slate-950">Hoy, ayer y anteayer. Mañana, tarde y noche. Quincenas, días bajos y bajones.</p>
                     </button>
-                    {(verAnterior || modoLibretaHorno) && (
+                    {verAnterior && (
                     <>
                     {/* ── ESTADO FINANCIERO DEL NEGOCIO (P&L) ── */}
                     <Card className="rounded-3xl border border-cyan-500/20 bg-gradient-to-br from-cyan-950/10 to-blue-950/5 shadow-xl overflow-hidden relative">
@@ -3028,10 +3033,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                         <Card className="rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                             <button type="button" onClick={() => setPanoramaAbierto(v => !v)} className="w-full text-left px-5 py-4 flex items-center justify-between gap-3 hover:bg-slate-50">
                                 <div className="min-w-0">
-                                    <p className="text-xl font-black text-slate-950">Realidad de esta quincena</p>
-                                    <p className={cn("text-2xl font-black", (panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 - panoramaNegocio.gastadoQ1 : panoramaNegocio.ventasQ2 - panoramaNegocio.gastadoQ2) >= 0 ? "text-emerald-800" : "text-rose-700")}>
-                                        Queda {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 - panoramaNegocio.gastadoQ1 : panoramaNegocio.ventasQ2 - panoramaNegocio.gastadoQ2)}
-                                    </p>
+                                    <p className="text-xl font-black text-slate-950">Ventas y gastos de la quincena</p>
                                     <p className="text-base font-bold text-slate-950">
                                         Entró {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.ventasQ1 : panoramaNegocio.ventasQ2)}
                                         {' · '}Salió {formatCurrency(panoramaNegocio.diaHoy <= 15 ? panoramaNegocio.gastadoQ1 : panoramaNegocio.gastadoQ2)}
