@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — «Mi capital para funcionar» en Bóveda (Claude)
+- Pedido de Gonzalo: saber cuánto necesita el negocio por quincena y qué sobra. Tarjeta en Bóveda: nómina (activos, salario/2), fijos (compromisos) y gastos a mano por caja (`src/lib/capital-funcionar.ts`, clave local `dp_capital_funcionar`, no sube a la nube).
+- Pendiente: `analisis-operativo.ts` (capital de trabajo en Análisis Financiero) no suma la nómina.
+
 ## 2026-12-28 — El cierre desde Ventas también guarda el efectivo (Claude)
 - El depósito del efectivo a la bóveda de su caja vive ahora en `cerrarCaja` (POS, modal de ControlCaja y cierre automático). Entrega de turno y cierre de jornada lo hacen aparte en `ControlCaja.tsx`.
 - Ya resuelto el pendiente anotado abajo.

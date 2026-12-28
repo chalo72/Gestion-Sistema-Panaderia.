@@ -1,0 +1,85 @@
+/**
+ * «Mi capital para funcionar»: lo que el negocio necesita por quincena frente a lo que hay
+ * en la Bóveda. Lo que sobre de ahí es ganancia.
+ */
+import { claveCaja } from '@/lib/boveda-pos-sync';
+import { compromisoAMensual, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
+import type { CompromisoFijo, Trabajador } from '@/types';
+
+export interface GastoQuincena {
+    id: string;
+    concepto: string;
+    monto: number;
+    /** Caja de la bóveda que lo paga. */
+    caja: string;
+}
+
+export interface CapitalGuardado {
+    /** Si está vacío, se calcula con los trabajadores activos. */
+    nomina?: number;
+    /** Si está vacío, se calcula con los compromisos fijos. */
+    fijos?: number;
+    filas: GastoQuincena[];
+}
+
+const CLAVE = 'dp_capital_funcionar';
+
+export function leerCapital(): CapitalGuardado {
+    try {
+        const g = JSON.parse(localStorage.getItem(CLAVE) || '{}');
+        return { ...g, filas: Array.isArray(g.filas) ? g.filas : [] };
+    } catch {
+        return { filas: [] };
+    }
+}
+
+export const guardarCapital = (datos: CapitalGuardado): void =>
+    localStorage.setItem(CLAVE, JSON.stringify(datos));
+
+export const nominaQuincena = (trabajadores: Pick<Trabajador, 'estado' | 'salarioBase'>[]): number =>
+    Math.round(trabajadores.filter((t) => t.estado !== 'inactivo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
+
+export const fijosQuincena = (compromisos: CompromisoFijo[]): number =>
+    Math.round(
+        compromisos
+            .filter((c) => c.activo && !esCompromisoYaEnNomina(c) && !c.esPropietario)
+            .reduce((s, c) => s + compromisoAMensual(c), 0) / 2
+    );
+
+export function calcularCapital(params: {
+    datos: CapitalGuardado;
+    nominaAuto: number;
+    fijosAuto: number;
+    bovedas: { nombre: string; saldo: number }[];
+}) {
+    const { datos, nominaAuto, fijosAuto, bovedas } = params;
+    const nomina = datos.nomina ?? nominaAuto;
+    const fijos = datos.fijos ?? fijosAuto;
+    // Nómina y fijos los paga la Principal.
+    const gastos = [
+        { monto: nomina, caja: 'Principal' },
+        { monto: fijos, caja: 'Principal' },
+        ...datos.filas,
+    ].filter((g) => g.monto > 0);
+
+    const cajas = new Map<string, { caja: string; necesita: number; tiene: number }>();
+    for (const g of gastos) {
+        const clave = claveCaja(g.caja) || claveCaja('Principal');
+        const fila = cajas.get(clave) || {
+            caja: g.caja || 'Principal',
+            necesita: 0,
+            tiene: bovedas.filter((b) => claveCaja(b.nombre) === clave).reduce((s, b) => s + b.saldo, 0),
+        };
+        fila.necesita += g.monto;
+        cajas.set(clave, fila);
+    }
+    // Mientras falte algo, lo que sobre no se puede llamar ganancia.
+    const faltan = [
+        datos.nomina === undefined && !nominaAuto && 'la nómina',
+        datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
+        !datos.filas.some((f) => f.monto > 0) && 'insumos y mercancía',
+    ].filter(Boolean) as string[];
+    const necesito = gastos.reduce((s, g) => s + g.monto, 0);
+    const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);
+    return { nomina, fijos, necesito, tengo, diferencia: tengo - necesito, faltan, cajas: [...cajas.values()] };
+}
