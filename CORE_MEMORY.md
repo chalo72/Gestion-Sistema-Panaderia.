@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — El cierre desde Ventas también guarda el efectivo (Claude)
+- El depósito del efectivo a la bóveda de su caja vive ahora en `cerrarCaja` (POS, modal de ControlCaja y cierre automático). Entrega de turno y cierre de jornada lo hacen aparte en `ControlCaja.tsx`.
+- Ya resuelto el pendiente anotado abajo.
+
 ## 2026-12-27 — Nequi se guarda solo al cerrar (Claude)
 - Gonzalo: el Nequi está en la app bancaria y es parte de la caja; al retirarlo va a la Principal.
 - Todo cierre guarda Nequi/transferencia/tarjeta en Bóveda → «Nequi» (`src/lib/nequi-boveda.ts`, una vez por turno). Botón «A Principal» en esa cuenta.

@@ -1,5 +1,6 @@
 import { efectivoDeCaja, esEfectivo } from '@/lib/efectivo-caja';
 import { guardarNequiEnBoveda } from '@/lib/nequi-boveda';
+import { syncCierreCajaABoveda } from '@/lib/boveda-pos-sync';
 import { generateUUID } from '@/lib/safe-utils';
 /**
  * useVentas — Sub-hook para gestión de ventas, caja, mesas y pedidos activos
@@ -111,15 +112,6 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         // handleCierreJornada) - para no dejar ese dinero sin registrar.
         try {
           await cerrarCaja(esperadoViejo, yaAbierta.vendedoraNombre, undefined, 'Cerrada automáticamente al abrir un turno nuevo en la misma caja (monto = efectivo esperado por el sistema, no contado a mano).', yaAbierta.id);
-          if (esperadoViejo > 0) {
-            const { syncCierreCajaABoveda } = await import('@/lib/boveda-pos-sync');
-            syncCierreCajaABoveda({
-              nombreCaja: yaAbierta.cajaNombre,
-              monto: esperadoViejo,
-              motivo: `Cierre automático (turno nuevo): ${yaAbierta.cajaNombre || 'Caja'} (${yaAbierta.vendedoraNombre || 'Vendedora'})`,
-              usuario: yaAbierta.vendedoraNombre || 'Sistema',
-            });
-          }
           toast.success(`✅ Se cerró el turno anterior de ${extras.cajaNombre} y se está abriendo uno nuevo.`);
         } catch (e) {
           console.error('Error cerrando turno anterior antes de abrir uno nuevo:', e);
@@ -189,6 +181,20 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
     await db.updateSesionCaja(sesion as any);
     _supaDB.updateSesionCaja(sesion as any).catch(avisarFalloNube('subir cierre de caja'));
     setSesionesCaja(prev => prev.map(s => s.id === sesion.id ? sesion : s));
+    // El efectivo contado va a la bóveda de su caja. Solo si estaba abierta: no dos veces.
+    if (target.estado === 'abierta' && montoCierre > 0) {
+      try {
+        syncCierreCajaABoveda({
+          nombreCaja: target.cajaNombre,
+          monto: montoCierre,
+          motivo: `Cierre de caja: ${target.cajaNombre || 'Caja'} (${target.vendedoraNombre || 'Vendedora'})`,
+          usuario: nombreUsuario || target.vendedoraNombre || 'Sistema',
+        });
+      } catch (e) {
+        console.error('No se guardó el efectivo en la bóveda', e);
+        toast.error('La caja se cerró, pero el efectivo no se guardó en Bóveda. Anótelo con «Cuadrar todas».');
+      }
+    }
     await guardarNequiEnBoveda(sesion, nombreUsuario || target.vendedoraNombre || 'Sistema');
     window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
     if (cajaActiva?.id === sesion.id) setCajaActiva(undefined);
