@@ -65,6 +65,9 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
     const promedios = pagadoPorProveedor(pagos, proveedores, hoyLocal());
     const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas, promedios });
 
+    // El colchón es ahorro: hay que tenerlo, pero no es un gasto que baje la ganancia.
+    const ahorro = datos.filas.filter((f) => mismoNombre(f.concepto, 'Colchón')).reduce((s, f) => s + porQuincena(f), 0);
+
     const cambiar = (nuevo: CapitalGuardado) => { setDatos(nuevo); guardarCapital(nuevo); };
     const cambiarFila = (id: string, cambio: Partial<GastoQuincena>) =>
         cambiar({ ...datos, filas: datos.filas.map((f) => (f.id === id ? { ...f, ...cambio } : f)) });
@@ -244,7 +247,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
 
                 <UtilidadSemaforo
                     gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
-                    debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos }}
+                    debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
                 />
 
                 <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">

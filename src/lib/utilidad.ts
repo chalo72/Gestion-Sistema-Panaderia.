@@ -2,7 +2,7 @@
  * Cuánto quedó en los últimos 14 días completos, y en qué parte mejorar.
  * Ante la duda no infla la ganancia: de cada gasto toma el mayor entre lo anotado y lo que se debe pagar.
  */
-import { dia, type Pago } from '@/lib/capital-funcionar';
+import { dia, estaPagado, type Pago } from '@/lib/capital-funcionar';
 import { ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { diaDeLaCaja } from '@/lib/fecha-local';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
@@ -58,6 +58,8 @@ export function calcularUtilidad(p: {
     /** Lo que se debe pagar por quincena, de «Mi capital». */
     debe: { nomina: number; fijos: number; otros: number };
     hoy: string;
+    /** Falta nómina, arriendo o insumos: no se puede decir «Vas bien». */
+    incompleto?: boolean;
 }) {
     const fin = dia(p.hoy); // hoy no entra: la caja todavía está abierta
     const enTramo = (d: number, atras: number) => d >= fin - DIAS * (atras + 1) && d < fin - DIAS * atras;
@@ -66,7 +68,7 @@ export function calcularUtilidad(p: {
         const dias = [...p.ventas].filter(([d]) => enTramo(d, atras));
         return { total: Math.round(dias.reduce((s, [, v]) => s + v, 0)), dias: dias.length };
     };
-    const gastos = p.gastos.filter((g) => g.estado === 'pagado' && enTramo(dia(g.fecha), 0));
+    const gastos = p.gastos.filter((g) => estaPagado(g) && enTramo(dia(g.fecha), 0));
     // Las categorías viejas («Insumos», «Empaques»...) cuentan como su equivalente de hoy.
     const categoria = (g: GastoMin) => (g.categoria === 'Venta' ? '' : normalizarCategoriaGasto(g.categoria));
     const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(categoria(g))));
@@ -85,7 +87,7 @@ export function calcularUtilidad(p: {
     const color: 'sin-datos' | 'rojo' | 'amarillo' | 'verde' =
         actual.dias < DIAS_MINIMOS ? 'sin-datos'
             : utilidad < 0 ? 'rojo'
-                : utilidad < actual.total * 0.1 ? 'amarillo' : 'verde';
+                : p.incompleto || utilidad < actual.total * 0.1 ? 'amarillo' : 'verde';
 
     const mejorar: string[] = [];
     const pesos = (n: number) => `$ ${Math.round(n).toLocaleString('es-CO')}`;

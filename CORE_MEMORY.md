@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Correcciones de la utilidad (Claude)
+- Los pagos de Nómina (sin estado) ya cuentan; el colchón no resta; sin datos clave no dice «Vas bien».
+- Aprobado por Gonzalo: Bóveda solo plata y el análisis en Análisis Financiero.
+
 ## 2026-12-28 — Nómina sin repetidos en «Mi capital» (Claude)
 - Compromisos fijos que son sueldos ya no se suman si hay gente en Nómina; se muestra el oficio de cada persona.
 - Nómina no tiene oficio «Ayudante panadero» (pendiente de decidir con Gonzalo).
