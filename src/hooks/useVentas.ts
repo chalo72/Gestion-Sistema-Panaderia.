@@ -187,6 +187,7 @@ export function useVentas({ onAjustarStock }: UseVentasParams) {
         syncCierreCajaABoveda({
           nombreCaja: target.cajaNombre,
           monto: montoCierre,
+          fecha: diaDeLaCaja(target) || undefined,
           motivo: `Cierre de caja: ${target.cajaNombre || 'Caja'} (${target.vendedoraNombre || 'Vendedora'})`,
           usuario: nombreUsuario || target.vendedoraNombre || 'Sistema',
         });

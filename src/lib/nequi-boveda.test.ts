@@ -15,7 +15,7 @@ vi.mock('@/lib/database', () => ({
 }));
 
 import { getBovedas } from './boveda-store';
-import { syncArqueoCajasABoveda } from './boveda-pos-sync';
+import { syncArqueoCajasABoveda, syncCierreCajaABoveda } from './boveda-pos-sync';
 import { guardarNequiEnBoveda } from './nequi-boveda';
 
 const cuentas = () => getBovedas().filter((b) => b.nombre === 'Nequi');
@@ -56,6 +56,19 @@ describe('Nequi al cerrar la caja', () => {
         await guardarNequiEnBoveda(otro, 'Prueba');
         expect(cuentas()[0].saldo).toBe(115000);
         ventas.pop();
+    });
+
+    it('el efectivo de una caja no entra dos veces entre el cierre y Ventas del día', () => {
+        const cerrar = () => syncCierreCajaABoveda({ nombreCaja: 'Helados', monto: 60000, motivo: 'Cierre', usuario: 'Prueba', fecha: '2026-12-27' });
+        const anotar = () => syncArqueoCajasABoveda({ cajas: { helados: 50000 }, nequi: 0, transferencia: 0, turno: 'Mañana', fecha: '2026-12-27', usuario: 'Prueba' });
+        const saldo = () => getBovedas().filter((b) => /helados/i.test(b.nombre)).reduce((s, b) => s + b.saldo, 0);
+        cerrar();
+        anotar();
+        expect(saldo()).toBe(60000);
+        localStorage.clear();
+        anotar();
+        cerrar();
+        expect(saldo()).toBe(60000);
     });
 
     it('sin ventas de ese tipo no crea nada', async () => {

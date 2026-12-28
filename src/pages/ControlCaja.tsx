@@ -1365,6 +1365,7 @@ export function ControlCaja({
                 syncCierreCajaABoveda({
                     nombreCaja: caja.cajaNombre,
                     monto: montoCierre,
+                    fecha: diaDeLaCaja(caja) || undefined,
                     motivo: `Entrega de Turno: ${caja.cajaNombre || 'Caja'} (${caja.vendedoraNombre || 'Vendedora'})`,
                     usuario: caja.vendedoraNombre || 'Sistema',
                 });
@@ -1435,6 +1436,7 @@ export function ControlCaja({
                     syncCierreCajaABoveda({
                         nombreCaja: caja.cajaNombre,
                         monto: cierre.montoCierre,
+                        fecha: diaDeLaCaja(caja) || undefined,
                         motivo: `Cierre Jornada: ${caja.cajaNombre || 'Caja'} (${caja.vendedoraNombre || 'Vendedora'})`,
                         usuario: caja.vendedoraNombre || 'Sistema',
                     });

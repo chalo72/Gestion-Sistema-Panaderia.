@@ -1677,8 +1677,9 @@ export function Ventas(props: VentasProps) {
                 isOpen={showCierreModal}
                 onClose={() => setShowCierreModal(false)}
                 onCerrar={async (monto, ventasManual, nota) => {
-                    await onCerrarCaja(monto, ventasManual, nota);
+                    const cerrada = await onCerrarCaja(monto, ventasManual, nota);
                     setShowCierreModal(false);
+                    return cerrada;
                 }}
                 cajaActiva={cajaActiva}
                 ventas={ventas}
