@@ -31,11 +31,12 @@ describe('capital para funcionar', () => {
     it('saca el promedio semanal de lo pagado de verdad', () => {
         const g = (monto: number, fecha: string, estado = 'pagado') => ({ proveedorId: 'a', monto, fecha, estado });
         const r = pagadoPorProveedor(
-            [g(100000, '2026-12-28'), g(200000, '2026-12-14'), g(999, '2026-10-01'), g(999, '2026-12-20', 'anulado')],
+            [g(1000000, '2026-12-28'), g(1000000, '2026-12-14'), g(999, '2026-10-01'), g(999, '2026-12-20', 'anulado')],
             [{ id: 'a', nombre: 'Coca-Cola' }],
             '2026-12-28',
         );
-        expect(r).toEqual([{ nombre: 'Coca-Cola', pagos: 2, total: 300000, semanas: 3, porSemana: 100000 }]);
+        expect(r).toEqual([{ id: 'a', nombre: 'Coca-Cola', pagos: 2, total: 2000000, porSemana: 500000 }]);
+        expect(pagadoPorProveedor([g(1000000, '2026-12-28')], [], '2026-12-28')[0].porSemana).toBeNull();
     });
 
     it('avisa lo que falta anotar', () => {

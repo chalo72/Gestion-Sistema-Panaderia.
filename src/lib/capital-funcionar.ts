@@ -2,6 +2,7 @@
  * «Mi capital para funcionar»: lo que el negocio necesita por quincena frente a lo que hay
  * en la Bóveda. Lo que sobre de ahí es ganancia.
  */
+import { ymdLocal } from '@/lib/fecha-local';
 import { claveCaja } from '@/lib/boveda-pos-sync';
 import { compromisoAMensual, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
 import type { CompromisoFijo, Trabajador } from '@/types';
@@ -103,31 +104,35 @@ export function calcularCapital(params: {
 }
 
 const SEMANAS_QUE_SE_MIRAN = 8;
-const dia = (fecha: string) => Date.parse(`${fecha.slice(0, 10)}T00:00:00Z`) / 86400000;
+// Una fecha con hora se pasa al día de aquí; en UTC, de noche ya sería "mañana".
+const dia = (fecha: string) =>
+    Date.parse(`${fecha.length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
 
-export interface PagadoProveedor { nombre: string; pagos: number; total: number; semanas: number; porSemana: number }
+export interface PagadoProveedor { id: string; nombre: string; pagos: number; total: number; porSemana: number | null }
 
-/** Lo que de verdad se ha pagado a cada proveedor en las últimas 8 semanas. */
+/**
+ * Lo que de verdad se ha pagado a cada proveedor en las últimas 8 semanas.
+ * El promedio supone que cada pago cubre hasta el siguiente: sin dos días distintos no hay cifra.
+ */
 export function pagadoPorProveedor(
     gastos: { proveedorId?: string; monto: number; fecha: string; estado: string }[],
     proveedores: { id: string; nombre: string }[],
     hoy: string,
 ): PagadoProveedor[] {
-    const grupos = new Map<string, { pagos: number; total: number; primero: number }>();
+    const grupos = new Map<string, { hace: number; monto: number }[]>();
     for (const g of gastos) {
         const hace = dia(hoy) - dia(g.fecha);
         if (g.estado !== 'pagado' || !g.proveedorId || !(hace >= 0 && hace < SEMANAS_QUE_SE_MIRAN * 7)) continue;
-        const x = grupos.get(g.proveedorId) || { pagos: 0, total: 0, primero: 0 };
-        x.pagos += 1;
-        x.total += Number(g.monto) || 0;
-        x.primero = Math.max(x.primero, hace);
-        grupos.set(g.proveedorId, x);
+        grupos.set(g.proveedorId, [...(grupos.get(g.proveedorId) || []), { hace, monto: Number(g.monto) || 0 }]);
     }
     return [...grupos]
-        .map(([id, x]) => {
-            const semanas = Math.floor(x.primero / 7) + 1;
+        .map(([id, l]) => {
+            const ultimo = Math.min(...l.map((x) => x.hace));
+            const dias = Math.max(...l.map((x) => x.hace)) - ultimo;
+            const total = l.reduce((s, x) => s + x.monto, 0);
+            const cubierto = l.filter((x) => x.hace !== ultimo).reduce((s, x) => s + x.monto, 0);
             const nombre = proveedores.find((p) => p.id === id)?.nombre || 'Proveedor borrado';
-            return { nombre, pagos: x.pagos, total: x.total, semanas, porSemana: Math.round(x.total / semanas) };
+            return { id, nombre, pagos: l.length, total, porSemana: dias ? Math.round((cubierto * 7) / dias) : null };
         })
-        .sort((a, b) => b.porSemana - a.porSemana);
+        .sort((a, b) => b.total - a.total);
 }

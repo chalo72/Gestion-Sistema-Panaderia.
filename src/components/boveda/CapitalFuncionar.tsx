@@ -107,12 +107,14 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar }: {
                                 <p className="text-xs text-slate-500">Todavía no hay pagos con proveedor. Anota cada uno con «Llegó y pagué».</p>
                             )}
                             {pagado.map((p) => (
-                                <div key={p.nombre} className="flex justify-between gap-2 text-sm border-b border-slate-100 dark:border-slate-800 py-1">
+                                <div key={p.id} className="flex justify-between gap-2 text-sm border-b border-slate-100 dark:border-slate-800 py-1">
                                     <span className="min-w-0">
                                         <span className="block font-bold truncate">{p.nombre}</span>
-                                        <span className="block text-xs text-slate-500">{formatCurrency(p.total)} en {p.pagos} {p.pagos === 1 ? 'pago' : 'pagos'}, {p.semanas} {p.semanas === 1 ? 'semana' : 'semanas'}</span>
+                                        <span className="block text-xs text-slate-500">{formatCurrency(p.total)} en {p.pagos} {p.pagos === 1 ? 'pago' : 'pagos'}</span>
                                     </span>
-                                    <span className="font-black shrink-0">{formatCurrency(p.porSemana)} / semana</span>
+                                    {p.porSemana === null
+                                        ? <span className="text-xs text-slate-500 shrink-0">falta otro pago</span>
+                                        : <span className="font-black shrink-0">{formatCurrency(p.porSemana)} / semana</span>}
                                 </div>
                             ))}
                         </div>
