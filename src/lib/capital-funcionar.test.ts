@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 
-import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, fijosDeGastos, pagadoPorProveedor, pagoParecido, pagosDeProveedores, porQuincena } from './capital-funcionar';
+import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, fijosDeGastos, pagadoPorProveedor, pagoParecido, pagosDeProveedores, porQuincena,
+    repiteNomina,
+} from './capital-funcionar';
 
 describe('capital para funcionar', () => {
     it('toma media nómina y medio mes de fijos, sin inactivos ni repetidos', () => {
@@ -102,5 +104,16 @@ describe('capital para funcionar', () => {
             ['Principal', 700000, 400000],
             ['Helados', 200000, 350000],
         ]);
+    });
+});
+
+describe('repiteNomina', () => {
+    const gente = [{ nombre: 'Samir Pérez' }, { nombre: 'Ángela' }];
+    const c = (nombre: string) => ({ nombre, categoria: 'Servicios' as const });
+
+    it('aparta los sueldos anotados como gasto fijo y deja arriendo y servicios', () => {
+        ['Vendedor semana 3', 'Vendedora 5', 'Ayudante panadero', 'Fin de semana', 'Angela'].forEach((n) => expect(repiteNomina(c(n), gente)).toBe(true));
+        ['Arriendo panadería', 'Luz', 'Agua'].forEach((n) => expect(repiteNomina(c(n), gente)).toBe(false));
+        expect(repiteNomina(c('Vendedor semana 3'), [])).toBe(false);
     });
 });

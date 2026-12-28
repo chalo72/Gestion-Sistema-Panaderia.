@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { db } from '@/lib/database';
-import { addCompromiso, compromisoAMensual, esCompromisoYaEnNomina, getCompromisos, updateCompromiso } from '@/lib/finanzas-personales';
+import { addCompromiso, compromisoAMensual, getCompromisos, updateCompromiso } from '@/lib/finanzas-personales';
 import { generateUUID } from '@/lib/safe-utils';
 import { corregirPago } from '@/lib/corregir-pago';
 import { toast } from 'sonner';
 import { hoyLocal } from '@/lib/fecha-local';
 import {
     cajaQuePaga, calcularCapital, fijosDeGastos, fijosQuincena, GASTOS_SUGERIDOS, guardarCapital, leerCapital,
-    mismoNombre, nominaQuincena, pagadoPorProveedor, pagosDeProveedores, pagosFijos, porQuincena,
+    mismoNombre, nominaQuincena, pagadoPorProveedor, pagosDeProveedores, pagosFijos, porQuincena, repiteNomina,
     type CapitalGuardado, type GastoQuincena, type Pago,
 } from '@/lib/capital-funcionar';
 import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
@@ -57,7 +57,9 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
 
     const activos = trabajadores.filter((t) => t.estado !== 'inactivo');
     const nominaAuto = nominaQuincena(activos);
-    const compromisos = getCompromisos().filter((c) => c.activo && !esCompromisoYaEnNomina(c) && !c.esPropietario);
+    const fijosActivos = getCompromisos().filter((c) => c.activo && !c.esPropietario);
+    const compromisos = fijosActivos.filter((c) => !repiteNomina(c, activos));
+    const repetidos = fijosActivos.filter((c) => repiteNomina(c, activos));
     const fijosPagados = pagosFijos(gastos, hoyLocal());
     const fijosAuto = Math.max(fijosQuincena(compromisos), fijosDeGastos(gastos, hoyLocal()));
     const promedios = pagadoPorProveedor(pagos, proveedores, hoyLocal());
@@ -140,6 +142,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
             <span className="font-black shrink-0">{formatCurrency(valor)}</span>
         </div>
     );
+    const OFICIO: Record<string, string> = { panadero: 'Panadero', vendedor: 'Vendedor', cajero: 'Cajero/a', repartidor: 'Repartidor', administrador: 'Administrador', otro: 'Otro' };
     const CADA: Record<string, string> = { mensual: 'al mes', quincenal: 'cada quincena', solo_q1: 'en la 1ra quincena', solo_q2: 'en la 2da quincena' };
     // Lo escrito a mano de antes: solo se ofrece quitarlo, para que mande el detalle.
     const aMano = (clave: 'nomina' | 'fijos', auto: number) => datos[clave] !== undefined && (
@@ -254,8 +257,11 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                             <p className="text-xs font-black text-slate-600 dark:text-slate-300">Nómina por quincena: {formatCurrency(r.nomina)}</p>
                             {activos.length === 0 && <p className="text-xs text-slate-500">En este aparato no hay trabajadores registrados.</p>}
                             {activos.length > 0 && <p className="text-xs text-slate-500">Para cambiar un sueldo, escribe encima (es el sueldo del mes).</p>}
-                            {activos.map((t) => editable(t.id, t.nombre, `${formatCurrency(Math.round((Number(t.salarioBase) || 0) / 2))} por quincena`, Number(t.salarioBase) || 0, (m) => cambiarSueldo(t, m)))}
+                            {[...activos].sort((a, b) => a.rol.localeCompare(b.rol) || a.nombre.localeCompare(b.nombre, 'es')).map((t) => editable(t.id, t.nombre, `${OFICIO[t.rol] || t.rol || 'Sin oficio'} · ${formatCurrency(Math.round((Number(t.salarioBase) || 0) / 2))} por quincena`, Number(t.salarioBase) || 0, (m) => cambiarSueldo(t, m)))}
                             {aMano('nomina', nominaAuto)}
+                            {repetidos.length > 0 && (
+                                <p className="text-xs text-slate-500">No se suman, porque la nómina ya cuenta: {repetidos.map((c) => c.nombre).join(', ')}.</p>
+                            )}
                         </div>
 
                         <div className="space-y-2">

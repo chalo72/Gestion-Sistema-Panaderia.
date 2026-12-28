@@ -59,6 +59,23 @@ export const porQuincena = (f: Pick<GastoQuincena, 'monto' | 'cada'>): number =>
 export const nominaQuincena = (trabajadores: Pick<Trabajador, 'estado' | 'salarioBase'>[]): number =>
     Math.round(trabajadores.filter((t) => t.estado !== 'inactivo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
 
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * Compromisos viejos que son sueldos («Vendedor semana 3», «Ayudante panadero», el nombre de alguien):
+ * si hay personas en Nómina, mandan ellas y esto no se suma otra vez.
+ */
+export function repiteNomina(c: Pick<CompromisoFijo, 'nombre' | 'persona' | 'categoria' | 'esDeNomina'>, trabajadores: { nombre: string; estado?: string }[]): boolean {
+    if (esCompromisoYaEnNomina(c)) return true;
+    const activos = trabajadores.filter((t) => t.estado !== 'inactivo');
+    if (!activos.length) return false;
+    if (c.categoria === 'Nómina') return true;
+    const texto = sinTildes(`${c.nombre || ''} ${c.persona || ''}`);
+    if (/\b(vendedor[ae]?s?|panader[oa]s?|ayudantes?|nomina|sueldos?|salarios?|fin de semana)\b/.test(texto)) return true;
+    const palabras = new Set(texto.split(/[^a-z0-9]+/));
+    return activos.some((t) => palabras.has(sinTildes(t.nombre).trim().split(/\s+/)[0]));
+}
+
 export const fijosQuincena = (compromisos: CompromisoFijo[]): number =>
     Math.round(
         compromisos
