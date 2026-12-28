@@ -17,6 +17,11 @@ describe('capital para funcionar', () => {
         ] as never)).toBe(450000);
     });
 
+    it('avisa lo que falta anotar', () => {
+        const r = calcularCapital({ datos: { filas: [] }, nominaAuto: 0, fijosAuto: 100000, bovedas: [] });
+        expect(r.faltan).toEqual(['la nómina', 'insumos y mercancía']);
+    });
+
     it('compara por caja y en total; lo escrito a mano manda', () => {
         const r = calcularCapital({
             datos: { nomina: 600000, filas: [{ id: '1', concepto: 'Helados', monto: 200000, caja: 'Helados' }] },

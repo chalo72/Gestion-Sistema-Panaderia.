@@ -48,7 +48,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
                 <div className="flex items-center justify-between gap-2">
                     <div>
                         <h3 className="font-black text-slate-900 dark:text-white">Mi capital para funcionar</h3>
-                        <p className="text-xs text-slate-500">Por quincena. Lo que sobre es ganancia.</p>
+                        <p className="text-xs text-slate-500">Por quincena, sin contar tu sueldo.</p>
                     </div>
                     <Button variant="outline" size="sm" onClick={() => setAbierto(!abierto)} className="rounded-xl font-black text-xs shrink-0">
                         {abierto ? 'Cerrar' : 'Ver y editar'}
@@ -58,8 +58,21 @@ export function CapitalFuncionar({ bovedas, formatCurrency }: {
                 <div className="grid sm:grid-cols-3 gap-1 sm:gap-2">
                     {cifra('Necesito', r.necesito)}
                     {cifra('Tengo', r.tengo)}
-                    {cifra(r.diferencia >= 0 ? 'Me sobra' : 'Me falta', Math.abs(r.diferencia), color(r.diferencia))}
+                    {r.diferencia < 0
+                        ? cifra('Me falta', -r.diferencia, color(r.diferencia))
+                        : r.faltan.length === 0 && cifra('Me sobra', r.diferencia, color(r.diferencia))}
                 </div>
+
+                {r.faltan.length > 0 && (
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                        Falta anotar {r.faltan.join(', ')}. Todavía no se sabe cuánto es ganancia.
+                    </p>
+                )}
+                {!abierto && r.cajas.filter((c) => c.tiene < c.necesita).map((c) => (
+                    <p key={c.caja} className={`text-xs font-bold ${color(-1)}`}>
+                        A {c.caja} le falta {formatCurrency(c.necesita - c.tiene)}
+                    </p>
+                ))}
 
                 {abierto && (
                     <div className="space-y-4">

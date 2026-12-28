@@ -37,7 +37,7 @@ export const guardarCapital = (datos: CapitalGuardado): void =>
     localStorage.setItem(CLAVE, JSON.stringify(datos));
 
 export const nominaQuincena = (trabajadores: Pick<Trabajador, 'estado' | 'salarioBase'>[]): number =>
-    Math.round(trabajadores.filter((t) => t.estado === 'activo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
+    Math.round(trabajadores.filter((t) => t.estado !== 'inactivo').reduce((s, t) => s + (Number(t.salarioBase) || 0), 0) / 2);
 
 export const fijosQuincena = (compromisos: CompromisoFijo[]): number =>
     Math.round(
@@ -73,7 +73,13 @@ export function calcularCapital(params: {
         fila.necesita += g.monto;
         cajas.set(clave, fila);
     }
+    // Mientras falte algo, lo que sobre no se puede llamar ganancia.
+    const faltan = [
+        datos.nomina === undefined && !nominaAuto && 'la nómina',
+        datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
+        !datos.filas.some((f) => f.monto > 0) && 'insumos y mercancía',
+    ].filter(Boolean) as string[];
     const necesito = gastos.reduce((s, g) => s + g.monto, 0);
     const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);
-    return { nomina, fijos, necesito, tengo, diferencia: tengo - necesito, cajas: [...cajas.values()] };
+    return { nomina, fijos, necesito, tengo, diferencia: tengo - necesito, faltan, cajas: [...cajas.values()] };
 }
