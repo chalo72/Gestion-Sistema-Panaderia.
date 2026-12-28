@@ -33,6 +33,12 @@ describe('capital para funcionar', () => {
         expect(r.faltan).toEqual(['la nómina', 'insumos y mercancía']);
     });
 
+    it('una fila sin valor no deja hablar de ganancia', () => {
+        const fila = (id: string, monto: number) => ({ id, concepto: id, monto, caja: 'Principal' });
+        const r = calcularCapital({ datos: { filas: [fila('Coca-Cola', 100000), fila('Mecato', 0)] }, nominaAuto: 1, fijosAuto: 1, bovedas: [] });
+        expect(r.faltan).toEqual(['cuánto pagas de Mecato']);
+    });
+
     it('compara por caja y en total; lo escrito a mano manda', () => {
         const r = calcularCapital({
             datos: { nomina: 600000, filas: [{ id: '1', concepto: 'Helados', monto: 200000, caja: 'Helados' }] },

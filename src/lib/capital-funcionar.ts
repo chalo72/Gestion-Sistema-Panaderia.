@@ -95,6 +95,7 @@ export function calcularCapital(params: {
         datos.nomina === undefined && !nominaAuto && 'la nómina',
         datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
         !datos.filas.some((f) => f.monto > 0) && 'insumos y mercancía',
+        ...datos.filas.filter((f) => f.concepto && !f.monto).map((f) => `cuánto pagas de ${f.concepto}`),
     ].filter(Boolean) as string[];
     const necesito = gastos.reduce((s, g) => s + g.monto, 0);
     const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);
