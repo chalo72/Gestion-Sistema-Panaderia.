@@ -1,3 +1,4 @@
+import { efectivoDeCaja } from '@/lib/efectivo-caja';
 import { useState, useMemo } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -7,7 +8,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import type { CajaSesion, Mesa, PedidoActivo } from '@/types';
+import type { CajaSesion, Mesa, PedidoActivo, Venta } from '@/types';
 import { InputPesos } from '@/components/ui/input-pesos';
 import { diaDeLaCaja, hoyLocal } from '@/lib/fecha-local';
 
@@ -36,9 +37,10 @@ interface CierreCajaModalProps {
     usuario?: any;
     mesas?: Mesa[];
     pedidosActivos?: PedidoActivo[];
+    ventas?: Venta[];
 }
 
-export function CierreCajaModal({ isOpen, onClose, onCerrar, cajaActiva, formatCurrency, usuario, mesas, pedidosActivos }: CierreCajaModalProps) {
+export function CierreCajaModal({ isOpen, onClose, onCerrar, cajaActiva, formatCurrency, usuario, mesas, pedidosActivos, ventas }: CierreCajaModalProps) {
     const [desglose, setDesglose] = useState<Record<string, string>>({});
     const [observaciones, setObservaciones] = useState('');
     const [confirmando, setConfirmando] = useState(false);
@@ -83,7 +85,8 @@ export function CierreCajaModal({ isOpen, onClose, onCerrar, cajaActiva, formatC
     const sinVentasPos  = (cajaActiva?.totalVentas || 0) === 0;
     const totalVentas  = ventasManualNum > 0 ? ventasManualNum : (cajaActiva?.totalVentas || 0);
     const montoApertura = cajaActiva?.montoApertura || 0;
-    const esperado      = totalVentas + montoApertura;
+    const efectivo      = ventasManualNum > 0 ? ventasManualNum : (cajaActiva ? efectivoDeCaja(cajaActiva, ventas) : 0);
+    const esperado      = efectivo + montoApertura;
     const diferencia    = totalDesglose - esperado;
     const hayConteo     = totalDesglose > 0;
     const retencionSugerida = Math.max(0, totalVentas * 0.10); // 10% obligatorio sugerido

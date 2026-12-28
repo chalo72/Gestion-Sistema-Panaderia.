@@ -1,4 +1,5 @@
 
+import { efectivoDeCaja } from '@/lib/efectivo-caja';
 import type { CajaSesion, Venta } from '@/types';
 import { cn } from '@/lib/utils';
 import { Calendar, Clock, Banknote, AlertCircle } from 'lucide-react';
@@ -22,7 +23,7 @@ export function ReporteZ({ cajas, ventas, formatCurrency, isPrinting = false }: 
         a + (c.movimientos || []).filter((m: any) => m.tipo === 'salida').reduce((sum: number, m: any) => sum + m.monto, 0), 0
     );
     
-    const esperadoTotal = totalApertura + totalVentas + entradas - salidas;
+    const esperadoTotal = totalApertura + cajas.reduce((a, c) => a + efectivoDeCaja(c, ventas), 0) + entradas - salidas;
     const entregadoTotal = cajas.reduce((a, c) => a + (c.montoCierre || 0), 0);
     const diferenciaNeta = entregadoTotal - esperadoTotal;
 
@@ -153,7 +154,7 @@ export function ReporteZ({ cajas, ventas, formatCurrency, isPrinting = false }: 
                     {cajas.map((caja, idx) => {
                         const ent = (caja.movimientos || []).filter((m: any) => m.tipo === 'entrada').reduce((a: number, m: any) => a + m.monto, 0);
                         const sal = (caja.movimientos || []).filter((m: any) => m.tipo === 'salida').reduce((a: number, m: any) => a + m.monto, 0);
-                        const esp = caja.montoApertura + caja.totalVentas + ent - sal;
+                        const esp = caja.montoApertura + efectivoDeCaja(caja, ventas) + ent - sal;
                         const entregado = caja.montoCierre || 0;
                         const diff = entregado - esp;
 

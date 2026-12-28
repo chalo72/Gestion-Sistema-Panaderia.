@@ -1,3 +1,4 @@
+import { efectivoDeCaja } from '@/lib/efectivo-caja';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   ChevronLeft, ChevronRight, CheckCircle2, Clock, FileDown,
@@ -21,7 +22,7 @@ import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
 import { cargarDespachosLocal, cargarDesdeNube, guardarDespachos, comisionEnRango, mezclarPorId, type Despacho } from '@/lib/rutas-reparto';
 import { dbNube } from '@/lib/nube-kv';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
-import type {
+import type { Venta,
   Trabajador, RegistroAsistencia, CreditoTrabajador, PagoCredito,
   NominaQuincenal, NominaItem, NominaEstado, NominaOrigenPago,
   CajaSesion, MovimientoCaja
@@ -32,10 +33,10 @@ function esCajaPrincipal(nombre?: string) {
   return n.includes('principal');
 }
 
-function plataEnCaja(caja: CajaSesion) {
+function plataEnCaja(caja: CajaSesion, ventasCaja: Venta[]) {
   const entradas = (caja.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + (Number(m.monto) || 0), 0);
   const salidas = (caja.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + (Number(m.monto) || 0), 0);
-  const ventas = caja.totalVentasEfectivo ?? caja.totalVentas ?? 0;
+  const ventas = efectivoDeCaja(caja, ventasCaja);
   return Math.max(0, Math.round((Number(caja.montoApertura) || 0) + ventas + entradas - salidas));
 }
 
@@ -1004,7 +1005,7 @@ export default function Nomina({
     if (!obsModal) return;
     let vivo = true;
     setCargandoFondos(true);
-    db.getAllSesionesCaja().then(lista => {
+    Promise.all([db.getAllSesionesCaja(), db.getAllVentas()]).then(([lista, ventasGuardadas]) => {
       if (!vivo) return;
       const abiertas = (lista as CajaSesion[]).filter(s => s.estado === 'abierta' && esCajaPrincipal(s.cajaNombre));
       const deHoy = abiertas.map(s => ({
@@ -1012,7 +1013,7 @@ export default function Nomina({
         tipo: 'caja' as const,
         id: s.id,
         nombre: s.cajaNombre || 'Caja Principal',
-        disponible: plataEnCaja(s),
+        disponible: plataEnCaja(s, ventasGuardadas as Venta[]),
       }));
       const guardadas = getBovedas().map(b => ({
         clave: `boveda:${b.id}`,

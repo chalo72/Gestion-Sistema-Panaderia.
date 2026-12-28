@@ -1681,6 +1681,7 @@ export function Ventas(props: VentasProps) {
                     setShowCierreModal(false);
                 }}
                 cajaActiva={cajaActiva}
+                ventas={ventas}
                 formatCurrency={formatCurrency}
                 mesas={mesas}
                 pedidosActivos={pedidosActivos}

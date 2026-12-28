@@ -1,3 +1,4 @@
+import { efectivoDeCaja, otrosMediosDeCaja } from '@/lib/efectivo-caja';
 import { generateUUID } from '@/lib/safe-utils';
 import { useState, useMemo, useEffect } from 'react';
 import {
@@ -70,7 +71,7 @@ const CAJA_EMOJIS: Record<string, string> = {
     'Desechables':       '📦',
 };
 
-function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency }: EntregaModalProps) {
+function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency, ventas = [] }: EntregaModalProps & { ventas?: Venta[] }) {
     const [monto,   setMonto]   = useState<string>('');
     const [loading, setLoading] = useState(false);
 
@@ -79,7 +80,8 @@ function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency 
     const entradas   = (caja.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
     const salidas    = (caja.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
     // Usar solo ventas con pago efectivo real — los créditos NO entran al cajón
-    const ventasEfectivo = caja.totalVentasEfectivo ?? caja.totalVentas;
+    const ventasEfectivo = efectivoDeCaja(caja, ventas);
+    const otrosMedios    = otrosMediosDeCaja(caja, ventas);
     const creditosHoy    = caja.totalCreditos || 0;
     const esperado   = caja.montoApertura + ventasEfectivo + entradas - salidas;
     const entregado  = parseFloat(monto) || 0;
@@ -173,6 +175,12 @@ function EntregaTurnoModal({ caja, isOpen, onClose, onConfirmar, formatCurrency 
                             </div>
                         ))}
                     </div>
+
+                    {otrosMedios > 0 && (
+                        <p className="text-xs font-black text-purple-600 text-center">
+                            Por Nequi o tarjeta: {formatCurrency(otrosMedios)} — no está en el cajón
+                        </p>
+                    )}
 
                     {/* ── Aviso de créditos (solo si hay ventas a crédito hoy) ── */}
                     {creditosHoy > 0 && (
@@ -317,6 +325,8 @@ interface CierreJornadaModalProps {
     onConfirmar: (cierres: { cajaId: string; montoCierre: number; extraInfo?: any }[]) => Promise<void>;
     formatCurrency: (v: number) => string;
     ventas?: Venta[];
+    /** Incluye las de días anteriores: una caja puede llevar abierta desde ayer. */
+    todasLasVentas?: Venta[];
 }
 
 // Denominaciones disponibles
@@ -329,7 +339,7 @@ interface CajaExtra {
     vendedora: string;
 }
 
-function CierreJornadaModal({ cajas, isOpen, onClose, onConfirmar, formatCurrency, ventas = [] }: CierreJornadaModalProps) {
+function CierreJornadaModal({ cajas, isOpen, onClose, onConfirmar, formatCurrency, ventas = [], todasLasVentas = [] }: CierreJornadaModalProps) {
     const [montos,       setMontos]       = useState<Record<string, string>>({});
     const [loading,      setLoading]      = useState(false);
     const [confirmAlertState, setConfirmAlertState] = useState(false);
@@ -354,7 +364,7 @@ function CierreJornadaModal({ cajas, isOpen, onClose, onConfirmar, formatCurrenc
     const getEsperado = (caja: CajaSesion) => {
         const ent = (caja.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
         const sal = (caja.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-        const ventasEf = (caja as any).totalVentasEfectivo ?? caja.totalVentas;
+        const ventasEf = efectivoDeCaja(caja, todasLasVentas);
         return caja.montoApertura + ventasEf + ent - sal;
     };
 
@@ -1403,7 +1413,7 @@ export function ControlCaja({
             if (!caja) continue;
             const ent = (caja.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
             const sal = (caja.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-            const ventasEf = (caja as any).totalVentasEfectivo ?? caja.totalVentas;
+            const ventasEf = efectivoDeCaja(caja, ventas);
             const esperado = caja.montoApertura + ventasEf + ent - sal;
             const diff     = cierre.montoCierre - esperado;
             if (diff < -5000) alertas++;
@@ -1568,7 +1578,7 @@ export function ControlCaja({
                             value: formatCurrency(cajasAbiertas.reduce((a, c) => {
                                 const ent = (c.movimientos || []).filter(m => m.tipo === 'entrada').reduce((x, m) => x + m.monto, 0);
                                 const sal = (c.movimientos || []).filter(m => m.tipo === 'salida').reduce((x, m) => x + m.monto, 0);
-                                return a + c.montoApertura + c.totalVentas + ent - sal;
+                                return a + c.montoApertura + efectivoDeCaja(c, ventas) + ent - sal;
                             }, 0)),
                             sub: 'Todas las cajas',
                             iconBg: 'bg-indigo-100 text-indigo-600',
@@ -1752,7 +1762,7 @@ export function ControlCaja({
                                         const activo = sesion.id === cajaActiva?.id;
                                         const ent = (sesion.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
                                         const sal = (sesion.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-                                        const balanceEsperadoSesion = sesion.montoApertura + sesion.totalVentas + ent - sal;
+                                        const balanceEsperadoSesion = sesion.montoApertura + efectivoDeCaja(sesion, ventas) + ent - sal;
                                         const difSesion = (sesion.montoCierre || 0) - balanceEsperadoSesion;
 
                                         return (
@@ -2098,7 +2108,7 @@ export function ControlCaja({
                                 const tiempoActivo = `${h}h ${String(m).padStart(2, '0')}m`;
                                 const ent = (caja.movimientos || []).filter(x => x.tipo === 'entrada').reduce((a, x) => a + x.monto, 0);
                                 const sal = (caja.movimientos || []).filter(x => x.tipo === 'salida').reduce((a, x) => a + x.monto, 0);
-                                const ventasEf = (caja as any).totalVentasEfectivo ?? caja.totalVentas;
+                                const ventasEf = efectivoDeCaja(caja, ventas);
                                 const balance = caja.montoApertura + ventasEf + ent - sal;
                                 const turnoEmoji = caja.turno === 'Mañana' ? '☀️' : caja.turno === 'Tarde' ? '🌆' : '🌙';
                                 const esPrincipal = caja.id === cajaActiva?.id;
@@ -2211,7 +2221,7 @@ export function ControlCaja({
                                         val: formatCurrency(cajasAbiertas.reduce((a, c) => {
                                             const ent = (c.movimientos || []).filter(m => m.tipo === 'entrada').reduce((x, m) => x + m.monto, 0);
                                             const sal = (c.movimientos || []).filter(m => m.tipo === 'salida').reduce((x, m) => x + m.monto, 0);
-                                            return a + c.montoApertura + c.totalVentas + ent - sal;
+                                            return a + c.montoApertura + efectivoDeCaja(c, ventas) + ent - sal;
                                         }, 0)),
                                         cls: 'text-indigo-600',
                                         bg: 'bg-indigo-50 dark:bg-indigo-900/10'
@@ -2796,7 +2806,7 @@ export function ControlCaja({
                                     {filtradoSesiones.length > 0 ? filtradoSesiones.map(sesion => {
                                         const ent     = (sesion.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
                                         const sal     = (sesion.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-                                        const ventasEf = (sesion as any).totalVentasEfectivo ?? sesion.totalVentas;
+                                        const ventasEf = efectivoDeCaja(sesion, ventas);
                                         const balanceEsperadoSesion = sesion.montoApertura + ventasEf + ent - sal;
                                         const difSesion = (sesion.montoCierre || 0) - balanceEsperadoSesion;
                                         const activo  = sesion.id === cajaActiva?.id;
@@ -3024,8 +3034,9 @@ export function ControlCaja({
                     onSubmit={registrarPrestamo}
                 />
             )}
-            <CierreCajaModal   isOpen={showCierreModal}   onClose={() => setShowCierreModal(false)}   onCerrar={(monto, ventasManual) => onCerrarCaja(monto, ventasManual, cajaVista?.id)} cajaActiva={cajaVista} formatCurrency={formatCurrency} usuario={usuario} />
+            <CierreCajaModal   isOpen={showCierreModal}   onClose={() => setShowCierreModal(false)}   onCerrar={(monto, ventasManual) => onCerrarCaja(monto, ventasManual, cajaVista?.id)} cajaActiva={cajaVista} formatCurrency={formatCurrency} usuario={usuario} ventas={ventas} />
             <EntregaTurnoModal
+                ventas={ventas}
                 caja={cajaEntregando}
                 isOpen={showEntregaModal}
                 onClose={() => { setShowEntregaModal(false); setCajaEntregando(null); }}
@@ -3039,6 +3050,7 @@ export function ControlCaja({
                 onConfirmar={handleCierreJornada}
                 formatCurrency={formatCurrency}
                 ventas={ventasHoy}
+                todasLasVentas={ventas}
             />
 
             {/* Modal Trazas */}
@@ -3146,7 +3158,7 @@ export function ControlCaja({
                                         const s = cuadreModal.sesion;
                                         const ent = (s.movimientos || []).filter(m => m.tipo === 'entrada').reduce((a, m) => a + m.monto, 0);
                                         const sal = (s.movimientos || []).filter(m => m.tipo === 'salida').reduce((a, m) => a + m.monto, 0);
-                                        const ventasEf = (s as any).totalVentasEfectivo ?? s.totalVentas;
+                                        const ventasEf = efectivoDeCaja(s, ventas);
                                         const balanceEsperado = s.montoApertura + ventasEf + ent - sal;
                                         const declarado = s.montoCierre || 0;
                                         const dif = declarado - balanceEsperado;
