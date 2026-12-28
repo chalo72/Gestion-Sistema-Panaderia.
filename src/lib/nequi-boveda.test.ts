@@ -43,6 +43,21 @@ describe('Nequi al cerrar la caja', () => {
         expect(cuentas()[0].saldo).toBe(45000);
     });
 
+    it('varios turnos intercalados con Ventas del día suman exacto', async () => {
+        const otro = { id: 'turno-9', fechaApertura: '2026-12-27T21:00:00.000Z' } as never;
+        ventas.push({ cajaId: 'turno-9', metodoPago: 'nequi', total: 70000 });
+        await guardarNequiEnBoveda(turno, 'Prueba');
+        anotarEnVentasDelDia(115000);
+        await guardarNequiEnBoveda(otro, 'Prueba');
+        expect(cuentas()[0].saldo).toBe(115000);
+        localStorage.clear();
+        anotarEnVentasDelDia(45000);
+        await guardarNequiEnBoveda(turno, 'Prueba');
+        await guardarNequiEnBoveda(otro, 'Prueba');
+        expect(cuentas()[0].saldo).toBe(115000);
+        ventas.pop();
+    });
+
     it('sin ventas de ese tipo no crea nada', async () => {
         expect(await guardarNequiEnBoveda({ id: 'turno-2' } as never, 'Prueba')).toBe(0);
         expect(cuentas()).toHaveLength(0);
