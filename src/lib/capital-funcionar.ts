@@ -40,8 +40,10 @@ export function leerCapital(): CapitalGuardado {
 export const guardarCapital = (datos: CapitalGuardado): void =>
     localStorage.setItem(CLAVE, JSON.stringify(datos));
 
-/** Lo que Gonzalo paga cada quincena, para agregarlo con un toque. */
-export const GASTOS_SUGERIDOS = ['Coca-Cola', 'Mecato', 'Insumos la 36', 'Hacienda', 'Mantenimiento', 'Piñatería', 'Colchón'];
+/** Gastos que no son de un proveedor, para agregarlos con un toque. */
+export const GASTOS_SUGERIDOS = ['Hacienda', 'Mantenimiento', 'Colchón'];
+
+export const mismoNombre = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** La caja con el mismo nombre paga lo suyo; si no hay, paga la Principal. */
 export function cajaQuePaga(concepto: string, bovedas: { nombre: string }[]): string {
@@ -69,8 +71,15 @@ export function calcularCapital(params: {
     nominaAuto: number;
     fijosAuto: number;
     bovedas: { nombre: string; saldo: number }[];
+    /** Promedios sacados de lo ya pagado; lo escrito a mano con el mismo nombre manda. */
+    promedios?: { nombre: string; porSemana: number | null }[];
 }) {
-    const { datos, nominaAuto, fijosAuto, bovedas } = params;
+    const { datos, nominaAuto, fijosAuto, bovedas, promedios = [] } = params;
+    const sinEscribir = promedios.filter((p) => !datos.filas.some((f) => mismoNombre(f.concepto, p.nombre)));
+    const automaticos = sinEscribir
+        .filter((p) => p.porSemana)
+        .map((p) => ({ monto: (p.porSemana as number) * 2, caja: cajaQuePaga(p.nombre, bovedas) }));
+    const sinPromedio = sinEscribir.filter((p) => p.porSemana === null).length;
     const nomina = datos.nomina ?? nominaAuto;
     const fijos = datos.fijos ?? fijosAuto;
     // Nómina y fijos los paga la Principal.
@@ -78,6 +87,7 @@ export function calcularCapital(params: {
         { monto: nomina, caja: 'Principal' },
         { monto: fijos, caja: 'Principal' },
         ...datos.filas.map((f) => ({ monto: porQuincena(f), caja: f.caja })),
+        ...automaticos,
     ].filter((g) => g.monto > 0);
 
     const cajas = new Map<string, { caja: string; necesita: number; tiene: number }>();
@@ -95,7 +105,8 @@ export function calcularCapital(params: {
     const faltan = [
         datos.nomina === undefined && !nominaAuto && 'la nómina',
         datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
-        !datos.filas.some((f) => f.monto > 0) && 'insumos y mercancía',
+        !datos.filas.some((f) => f.monto > 0) && !automaticos.length && 'insumos y mercancía',
+        sinPromedio > 0 && `cuánto pagas de ${sinPromedio} proveedor${sinPromedio === 1 ? '' : 'es'}`,
         ...datos.filas.filter((f) => f.concepto && !f.monto).map((f) => `cuánto pagas de ${f.concepto}`),
     ].filter(Boolean) as string[];
     const necesito = gastos.reduce((s, g) => s + g.monto, 0);
@@ -106,7 +117,7 @@ export function calcularCapital(params: {
 const SEMANAS_QUE_SE_MIRAN = 8;
 // Una fecha con hora se pasa al día de aquí; en UTC, de noche ya sería "mañana".
 const dia = (fecha: string) =>
-    Date.parse(`${fecha.length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
+    Date.parse(`${(fecha || '').length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
 
 export interface PagadoProveedor { id: string; nombre: string; pagos: number; total: number; porSemana: number | null }
 
@@ -135,4 +146,61 @@ export function pagadoPorProveedor(
             return { id, nombre, pagos: l.length, total, porSemana: dias >= 7 ? Math.round((cubierto * 7) / dias) : null };
         })
         .sort((a, b) => b.total - a.total);
+}
+
+export interface Pago {
+    id: string;
+    origen: 'gasto' | 'recepcion';
+    proveedorId: string;
+    monto: number;
+    fecha: string;
+    estado: 'pagado';
+    /** Lo que salió de una caja del POS se corrige allá, no aquí. */
+    editable: boolean;
+}
+
+/** Todo lo pagado a proveedores: los gastos, más las facturas recibidas que no tengan su gasto. */
+export function pagosDeProveedores(
+    gastos: { id: string; proveedorId?: string; monto: number; fecha: string; estado: string; descripcion?: string; categoria?: string; cajaId?: string; metadata?: { origenTipo?: string } }[],
+    recepciones: { id: string; proveedorId?: string; totalFactura: number; fechaFactura?: string; fechaRecepcion?: string; metodoPago?: string; numeroFactura?: string }[],
+): Pago[] {
+    const pagos: Pago[] = gastos
+        // Arriendo y servicios ya cuentan en los gastos fijos: aquí contarían dos veces.
+        .filter((g) => g.estado === 'pagado' && g.proveedorId && !['Arriendo', 'Servicios', 'Familia', 'Nómina'].includes(g.categoria || ''))
+        .map((g) => ({ id: g.id, origen: 'gasto', proveedorId: g.proveedorId as string, monto: Number(g.monto) || 0, fecha: g.fecha, estado: 'pagado', editable: !g.cajaId && g.metadata?.origenTipo !== 'pos' }));
+    for (const r of recepciones) {
+        const fecha = r.fechaFactura || r.fechaRecepcion;
+        if (!r.proveedorId || !fecha || !(r.totalFactura > 0) || r.metodoPago === 'credito') continue;
+        const yaEsta = gastos.some((g) => g.proveedorId === r.proveedorId && (
+            g.descripcion === `Compra Mercancía: Factura #${r.numeroFactura}` ||
+            (Math.abs(Number(g.monto) - r.totalFactura) < 1 && Math.abs(dia(g.fecha) - dia(fecha)) <= 3)
+        ));
+        if (!yaEsta) pagos.push({ id: r.id, origen: 'recepcion', proveedorId: r.proveedorId, monto: r.totalFactura, fecha, estado: 'pagado', editable: false });
+    }
+    return pagos.sort((a, b) => dia(b.fecha) - dia(a.fecha));
+}
+
+/** Arriendo y servicios ya pagados en los últimos 30 días, llevados a quincena. */
+export function fijosDeGastos(gastos: { categoria: string; monto: number; fecha: string; estado: string }[], hoy: string): number {
+    const total = gastos
+        .filter((g) => g.estado === 'pagado' && (g.categoria === 'Arriendo' || g.categoria === 'Servicios'))
+        .filter((g) => { const hace = dia(hoy) - dia(g.fecha); return hace >= 0 && hace < 30; })
+        .reduce((t, g) => t + (Number(g.monto) || 0), 0);
+    return Math.round(total / 2);
+}
+
+/**
+ * Un pago ya anotado que parece el mismo: mismo proveedor en los 3 días cercanos,
+ * o sin proveedor el mismo valor ese día.
+ */
+export function pagoParecido<T extends { proveedorId?: string; monto: number; fecha: string; estado: string }>(
+    gastos: T[], proveedorId: string, monto: number, fecha: string,
+): T | undefined {
+    return gastos.find((g) => {
+        const dias = Math.abs(dia(fecha) - dia(g.fecha));
+        if (g.estado === 'anulado') return false;
+        return proveedorId
+            ? g.proveedorId === proveedorId && dias <= 3
+            : monto > 0 && Number(g.monto) === monto && dias === 0;
+    });
 }

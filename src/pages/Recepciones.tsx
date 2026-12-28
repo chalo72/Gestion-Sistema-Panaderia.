@@ -38,6 +38,7 @@ import { procesarImagenFactura, matchProductoEnCatalogo, matchProveedorEnCatalog
 import { ProductFormModal } from '@/components/productos/ProductFormModal';
 import type { Categoria as CategoriaTipo } from '@/types';
 import { ymdLocal, hoyLocal } from '@/lib/fecha-local';
+import { pagoParecido } from '@/lib/capital-funcionar';
 import { cuadreFactura } from '@/lib/cuadre-factura';
 import { MarcaPrecioModificado } from '@/components/precios/MarcaPrecioModificado';
 import { precioParaRecepcion, describirEmpaque } from '@/lib/precio-recepcion';
@@ -1359,6 +1360,16 @@ export default function Recepciones({
                 metodoPago: newRecepcion.metodoPago,
                 cajaId: newRecepcion.cajaId,
             };
+
+            // Aviso: esta compra ya puede estar anotada (con «Llegó y pagué» o con otra recepción).
+            const repetido = newRecepcion.metodoPago !== 'credito'
+                ? pagoParecido(gastos || [], newRecepcion.proveedorId, total, hoyLocal())
+                    ?? pagoParecido(gastos || [], newRecepcion.proveedorId, total, newRecepcion.fechaFactura)
+                : undefined;
+            if (repetido && !window.confirm(
+                `Ojo: a este proveedor ya se le anotó ${formatCurrency(repetido.monto)} el ${repetido.fecha.slice(0, 10)} («${repetido.descripcion}»).\n\n` +
+                'Si es la misma compra, va a contar dos veces en los gastos.\n\n¿Guardar de todas formas?'
+            )) return;
 
             await onAddRecepcion(recepcionCompleta as any);
             await onConfirmarRecepcion(recepcionCompleta);

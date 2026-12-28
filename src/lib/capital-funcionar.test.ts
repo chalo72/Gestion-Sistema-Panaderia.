@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 
-import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, pagadoPorProveedor, porQuincena } from './capital-funcionar';
+import { cajaQuePaga, calcularCapital, fijosQuincena, nominaQuincena, fijosDeGastos, pagadoPorProveedor, pagoParecido, pagosDeProveedores, porQuincena } from './capital-funcionar';
 
 describe('capital para funcionar', () => {
     it('toma media nómina y medio mes de fijos, sin inactivos ni repetidos', () => {
@@ -38,6 +38,41 @@ describe('capital para funcionar', () => {
         expect(r).toEqual([{ id: 'a', nombre: 'Coca-Cola', pagos: 2, total: 2000000, porSemana: 500000 }]);
         expect(pagadoPorProveedor([g(1000000, '2026-12-28')], [], '2026-12-28')[0].porSemana).toBeNull();
         expect(pagadoPorProveedor([g(100000, '2026-12-28'), g(100000, '2026-12-27')], [], '2026-12-28')[0].porSemana).toBeNull();
+    });
+
+    it('reconoce un pago que ya está anotado', () => {
+        const g = [{ proveedorId: 'a', monto: 50000, fecha: '2026-12-27', estado: 'pagado' }];
+        expect(pagoParecido(g, 'a', 48000, '2026-12-28')).toBeDefined();
+        expect(pagoParecido(g, 'b', 50000, '2026-12-28')).toBeUndefined();
+        expect(pagoParecido(g, 'a', 50000, '2026-12-20')).toBeUndefined();
+        expect(pagoParecido(g, '', 50000, '2026-12-27')).toBeDefined();
+    });
+
+    it('junta gastos y facturas sin contar dos veces, y saca arriendo de lo pagado', () => {
+        const g = [{ id: 'g', proveedorId: 'a', monto: 90000, fecha: '2026-12-20', estado: 'pagado', descripcion: 'Compra Mercancía: Factura #7' }];
+        const r = pagosDeProveedores(g, [
+            { id: 'r1', proveedorId: 'a', totalFactura: 80000, fechaFactura: '2026-12-20', numeroFactura: '7' },
+            { id: 'r2', proveedorId: 'a', totalFactura: 50000, fechaFactura: '2026-12-10', numeroFactura: '6' },
+            { id: 'r3', proveedorId: 'a', totalFactura: 70000, fechaFactura: '2026-12-11', metodoPago: 'credito' },
+        ]);
+        expect(r.map((x) => x.id)).toEqual(['g', 'r2']);
+        expect(fijosDeGastos([{ categoria: 'Arriendo', monto: 800000, fecha: '2026-12-01', estado: 'pagado' }], '2026-12-28')).toBe(400000);
+    });
+
+    it('no cuenta la luz dos veces ni se cae sin fecha', () => {
+        const g = [{ id: 'l', proveedorId: 'luz', monto: 200000, fecha: '2026-12-02', estado: 'pagado', categoria: 'Servicios' }];
+        expect(pagosDeProveedores(g, [])).toEqual([]);
+        expect(pagoParecido([{ proveedorId: 'a', monto: 1, fecha: undefined as never, estado: 'pagado' }], 'a', 1, '2026-12-28')).toBeUndefined();
+    });
+
+    it('usa el promedio de cada proveedor salvo que se escriba a mano', () => {
+        const base = { nominaAuto: 1, fijosAuto: 1, bovedas: [] };
+        const promedios = [{ nombre: 'Coca-Cola', porSemana: 100000 }, { nombre: 'Postobón', porSemana: null }];
+        const r = calcularCapital({ ...base, datos: { filas: [] }, promedios });
+        expect(r.necesito).toBe(200002);
+        expect(r.faltan).toEqual(['cuánto pagas de 1 proveedor']);
+        const manual = calcularCapital({ ...base, datos: { filas: [{ id: '1', concepto: 'coca-cola', monto: 50000, caja: 'Principal' }] }, promedios });
+        expect(manual.necesito).toBe(50002);
     });
 
     it('avisa lo que falta anotar', () => {

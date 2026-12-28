@@ -432,7 +432,7 @@ export default function BovedaPage() {
           </CardContent>
         </Card>
 
-        <CapitalFuncionar bovedas={bovedas} formatCurrency={formatCurrency} onPagar={() => setPagarDesde('')} />
+        <CapitalFuncionar bovedas={bovedas} formatCurrency={formatCurrency} onPagar={() => setPagarDesde('')} onCambio={loadData} usuario={usuario?.nombre || 'Administrador'} />
 
         {/* TABS DE BÓVEDAS Y PROVISIONES */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
