@@ -77,10 +77,10 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
         const gasto = gastos.find((g) => g.id === pago.id);
         const monto = num(texto);
         if (!gasto || !monto || monto === gasto.monto) return;
-        if (!window.confirm(`Cambiar ${formatCurrency(gasto.monto)} por ${formatCurrency(monto)}. Si salió de la bóveda, el saldo se ajusta. ¿Cambiar?`)) return;
+        if (!window.confirm(`Cambiar ${formatCurrency(gasto.monto)} por ${formatCurrency(monto)}. ¿Cambiar?`)) return;
         try {
-            await corregirPago(gasto as never, monto, usuario);
-            toast.success('Pago corregido');
+            const ajusto = await corregirPago(gasto as never, monto, usuario);
+            toast.success(ajusto ? 'Pago corregido y bóveda ajustada' : 'Pago corregido. La bóveda no se movió.');
             onCambio();
         } catch {
             toast.error('No se pudo corregir el pago');
@@ -207,7 +207,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                                     {verPagos === p.id && p.suyos.slice(0, 20).map((x) => (
                                         <div key={x.id} className="grid grid-cols-[6rem_1fr] items-center gap-2 text-sm">
                                             <span className="text-xs text-slate-500">{x.fecha.slice(0, 10)}</span>
-                                            {x.origen === 'gasto' ? (
+                                            {x.editable ? (
                                                 <Input
                                                     key={x.monto}
                                                     className={campo}
@@ -217,7 +217,7 @@ export function CapitalFuncionar({ bovedas, formatCurrency, onPagar, onCambio, u
                                                     onBlur={(e) => { const t = e.target; corregir(x, t.value).finally(() => { t.value = escrito(x.monto); }); }}
                                                 />
                                             ) : (
-                                                <span className="font-bold">{formatCurrency(x.monto)} <span className="text-xs font-normal text-slate-500">(factura: se corrige en Recibir)</span></span>
+                                                <span className="font-bold">{formatCurrency(x.monto)} <span className="text-xs font-normal text-slate-500">({x.origen === 'gasto' ? 'salió de una caja' : 'factura: se corrige en Recibir'})</span></span>
                                             )}
                                         </div>
                                     ))}

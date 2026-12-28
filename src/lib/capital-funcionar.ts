@@ -117,7 +117,7 @@ export function calcularCapital(params: {
 const SEMANAS_QUE_SE_MIRAN = 8;
 // Una fecha con hora se pasa al día de aquí; en UTC, de noche ya sería "mañana".
 const dia = (fecha: string) =>
-    Date.parse(`${fecha.length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
+    Date.parse(`${(fecha || '').length > 10 ? ymdLocal(new Date(fecha)) : fecha}T00:00:00Z`) / 86400000;
 
 export interface PagadoProveedor { id: string; nombre: string; pagos: number; total: number; porSemana: number | null }
 
@@ -155,16 +155,19 @@ export interface Pago {
     monto: number;
     fecha: string;
     estado: 'pagado';
+    /** Lo que salió de una caja del POS se corrige allá, no aquí. */
+    editable: boolean;
 }
 
 /** Todo lo pagado a proveedores: los gastos, más las facturas recibidas que no tengan su gasto. */
 export function pagosDeProveedores(
-    gastos: { id: string; proveedorId?: string; monto: number; fecha: string; estado: string; descripcion?: string }[],
+    gastos: { id: string; proveedorId?: string; monto: number; fecha: string; estado: string; descripcion?: string; categoria?: string; cajaId?: string; metadata?: { origenTipo?: string } }[],
     recepciones: { id: string; proveedorId?: string; totalFactura: number; fechaFactura?: string; fechaRecepcion?: string; metodoPago?: string; numeroFactura?: string }[],
 ): Pago[] {
     const pagos: Pago[] = gastos
-        .filter((g) => g.estado === 'pagado' && g.proveedorId)
-        .map((g) => ({ id: g.id, origen: 'gasto', proveedorId: g.proveedorId as string, monto: Number(g.monto) || 0, fecha: g.fecha, estado: 'pagado' }));
+        // Arriendo y servicios ya cuentan en los gastos fijos: aquí contarían dos veces.
+        .filter((g) => g.estado === 'pagado' && g.proveedorId && !['Arriendo', 'Servicios', 'Familia', 'Nómina'].includes(g.categoria || ''))
+        .map((g) => ({ id: g.id, origen: 'gasto', proveedorId: g.proveedorId as string, monto: Number(g.monto) || 0, fecha: g.fecha, estado: 'pagado', editable: !g.cajaId && g.metadata?.origenTipo !== 'pos' }));
     for (const r of recepciones) {
         const fecha = r.fechaFactura || r.fechaRecepcion;
         if (!r.proveedorId || !fecha || !(r.totalFactura > 0) || r.metodoPago === 'credito') continue;
@@ -172,7 +175,7 @@ export function pagosDeProveedores(
             g.descripcion === `Compra Mercancía: Factura #${r.numeroFactura}` ||
             (Math.abs(Number(g.monto) - r.totalFactura) < 1 && Math.abs(dia(g.fecha) - dia(fecha)) <= 3)
         ));
-        if (!yaEsta) pagos.push({ id: r.id, origen: 'recepcion', proveedorId: r.proveedorId, monto: r.totalFactura, fecha, estado: 'pagado' });
+        if (!yaEsta) pagos.push({ id: r.id, origen: 'recepcion', proveedorId: r.proveedorId, monto: r.totalFactura, fecha, estado: 'pagado', editable: false });
     }
     return pagos.sort((a, b) => dia(b.fecha) - dia(a.fecha));
 }

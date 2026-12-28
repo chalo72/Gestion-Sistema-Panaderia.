@@ -59,6 +59,12 @@ describe('capital para funcionar', () => {
         expect(fijosDeGastos([{ categoria: 'Arriendo', monto: 800000, fecha: '2026-12-01', estado: 'pagado' }], '2026-12-28')).toBe(400000);
     });
 
+    it('no cuenta la luz dos veces ni se cae sin fecha', () => {
+        const g = [{ id: 'l', proveedorId: 'luz', monto: 200000, fecha: '2026-12-02', estado: 'pagado', categoria: 'Servicios' }];
+        expect(pagosDeProveedores(g, [])).toEqual([]);
+        expect(pagoParecido([{ proveedorId: 'a', monto: 1, fecha: undefined as never, estado: 'pagado' }], 'a', 1, '2026-12-28')).toBeUndefined();
+    });
+
     it('usa el promedio de cada proveedor salvo que se escriba a mano', () => {
         const base = { nominaAuto: 1, fijosAuto: 1, bovedas: [] };
         const promedios = [{ nombre: 'Coca-Cola', porSemana: 100000 }, { nombre: 'Postobón', porSemana: null }];
