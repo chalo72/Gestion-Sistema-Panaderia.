@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mesesAtras, temporadaDe, termometro } from './termometro';
+import { mesesAtras, temporadaDe, termometro, veredicto } from './termometro';
 import { dia } from './capital-funcionar';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
@@ -15,6 +15,15 @@ describe('termómetro', () => {
         expect([t.porDia, t.promedio, t.grados, t.conVenta, t.bajos]).toEqual([100000, 125000, 125, 2, 1]);
         expect(t.dias[0]).toEqual({ fecha: '2026-12-08', venta: 200000, diferencia: 100000 });
         expect(t.dias[2].venta).toBeNull();
+    });
+
+    it('no dice «vas bien» sin datos completos o sin utilidad', () => {
+        const base = { grados: 167, conVenta: 14, minimos: 12, utilidad: 2500000, ventas: 7000000, incompleto: false };
+        expect(veredicto(base)).toBe('caliente');
+        expect(veredicto({ ...base, incompleto: true })).toBe('faltan-gastos');
+        expect(veredicto({ ...base, grados: 115, utilidad: -600000 })).toBe('frio');
+        expect(veredicto({ ...base, utilidad: 100000 })).toBe('tibio');
+        expect(veredicto({ ...base, conVenta: 11 })).toBe('faltan-dias');
     });
 
     it('cuenta los meses hacia atrás cruzando el año', () => {

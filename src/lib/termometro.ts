@@ -48,3 +48,11 @@ export const mesesAtras = (hoy: string, cuantos: number): string[] => {
     const [a, m] = hoy.split('-').map(Number);
     return Array.from({ length: cuantos }, (_, i) => new Date(Date.UTC(a, m - 1 - i, 1)).toISOString().slice(0, 7));
 };
+
+/** El veredicto no puede contradecir la cuenta: sin datos completos o sin utilidad nunca es «vas bien». */
+export function veredicto(p: { grados: number | null; conVenta: number; minimos: number; utilidad: number; ventas: number; incompleto: boolean }) {
+    if (p.conVenta < p.minimos || p.grados === null) return 'faltan-dias' as const;
+    if (p.incompleto) return 'faltan-gastos' as const;
+    if (p.grados < 90 || p.utilidad <= 0) return 'frio' as const;
+    return p.grados < 110 || p.utilidad < p.ventas * 0.1 ? 'tibio' as const : 'caliente' as const;
+}

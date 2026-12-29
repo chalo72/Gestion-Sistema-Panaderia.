@@ -5,25 +5,36 @@ import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Pago } from '@/lib/capital-funcionar';
 import { cierreDelMes } from '@/lib/cierre-mes';
-import { calcularUtilidad, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
-import { GUARDAR_SUGERIDO, mesesAtras, temporadaDe, termometro } from '@/lib/termometro';
+import { calcularUtilidad, salidasSinAnotar, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
+import { GUARDAR_SUGERIDO, mesesAtras, temporadaDe, termometro, veredicto } from '@/lib/termometro';
 import type { Gasto } from '@/types';
 
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' });
 const nombreMes = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
 const CLAVE = 'dp_guardar_pct';
 
-export function Termometro({ gastos, pagos, proveedores, debe, tengo, formatCurrency }: {
+const VEREDICTO = {
+    'faltan-dias': ['Faltan días por anotar', 'bg-slate-400'],
+    'faltan-gastos': ['Faltan gastos por anotar', 'bg-slate-400'],
+    frio: ['Frío: no alcanza', 'bg-rose-500'],
+    tibio: ['Tibio: vas justo', 'bg-amber-500'],
+    caliente: ['Caliente: vas bien', 'bg-emerald-500'],
+} as const;
+
+export function Termometro({ gastos, pagos, proveedores, debe, faltan, tengo, formatCurrency }: {
     gastos: Gasto[];
     pagos: Pago[];
     proveedores: { id: string; nombre: string }[];
     debe: { nomina: number; fijos: number; otros: number };
+    /** Lo que «Mi capital» todavía no sabe. */
+    faltan: string[];
     tengo: number;
     formatCurrency: (v: number) => string;
 }) {
     const hoy = hoyLocal();
     const temporada = temporadaDe(hoy);
     const [ventas, setVentas] = useState<Map<number, number> | null>(null);
+    const [sinAnotar, setSinAnotar] = useState(0);
     const [verDias, setVerDias] = useState(false);
     const [verMeses, setVerMeses] = useState(false);
     const [pcts, setPcts] = useState<Record<string, number>>(() => {
@@ -32,7 +43,10 @@ export function Termometro({ gastos, pagos, proveedores, debe, tengo, formatCurr
 
     useEffect(() => {
         const cargar = () => {
-            db.getAllSesionesCaja().then((c) => setVentas(ventasPorDia(c as never, getVentasDiarias()))).catch(() => {});
+            db.getAllSesionesCaja().then((c) => {
+                setVentas(ventasPorDia(c as never, getVentasDiarias()));
+                setSinAnotar(salidasSinAnotar(c as never, hoyLocal()));
+            }).catch(() => {});
         };
         cargar();
         window.addEventListener('nexus-realtime-change', cargar);
@@ -43,12 +57,14 @@ export function Termometro({ gastos, pagos, proveedores, debe, tengo, formatCurr
 
     const t = termometro(ventas, debe.nomina + debe.fijos + debe.otros, hoy);
     const u = calcularUtilidad({ ventas, gastos, pagos, proveedores, debe, hoy });
-    const confiable = t.conVenta >= DIAS_MINIMOS && t.grados !== null;
-    const [estado, color] = !confiable ? ['Faltan días por anotar', 'bg-slate-400']
-        : t.grados! < 90 ? ['Frío: no alcanza', 'bg-rose-500']
-            : t.grados! < 110 ? ['Tibio: vas justo', 'bg-amber-500'] : ['Caliente: vas bien', 'bg-emerald-500'];
+    const incompleto = faltan.some((f) => /n[oó]mina|arriendo|insumos/i.test(f));
+    const juicio = veredicto({ grados: t.grados, conVenta: t.conVenta, minimos: DIAS_MINIMOS, utilidad: u.utilidad, ventas: u.ventas, incompleto });
+    const confiable = juicio !== 'faltan-dias' && juicio !== 'faltan-gastos';
+    const [estado, color] = VEREDICTO[juicio];
+    // Lo que ya se sacó para la casa no se puede guardar otra vez.
+    const libre = u.utilidad - u.casa;
     const pct = pcts[temporada];
-    const guardar = confiable && u.utilidad > 0 ? Math.round((u.utilidad * pct) / 100) : 0;
+    const guardar = confiable && libre > 0 ? Math.round((libre * pct) / 100) : 0;
     const cambiarPct = (texto: string) => {
         const nuevo = { ...pcts, [temporada]: Math.min(100, Math.max(0, Number(texto.replace(/\D/g, '')) || 0)) };
         setPcts(nuevo);
@@ -104,18 +120,28 @@ export function Termometro({ gastos, pagos, proveedores, debe, tengo, formatCurr
             <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 space-y-1">
                 <p className="text-xs font-black uppercase tracking-widest text-slate-500">Para guardar (últimos 14 días)</p>
                 {!confiable ? (
-                    <p className="text-sm">Todavía no se puede saber: cierra las cajas todos los días.</p>
-                ) : u.utilidad <= 0 ? (
-                    <p className="text-sm font-black text-rose-600 dark:text-rose-400">No queda para guardar: faltaron {formatCurrency(-u.utilidad)}.</p>
+                    <p className="text-sm">
+                        {juicio === 'faltan-dias' ? 'Todavía no se puede saber: cierra las cajas todos los días.' : `Todavía no se puede saber: falta anotar ${faltan.join(', ')}.`}
+                    </p>
+                ) : libre <= 0 ? (
+                    <p className="text-sm font-black text-rose-600 dark:text-rose-400">
+                        No queda para guardar: {u.utilidad <= 0 ? `faltaron ${formatCurrency(-u.utilidad)}` : 'la utilidad ya se sacó para la casa'}.
+                    </p>
                 ) : (
                     <>
                         {fila('Utilidad', formatCurrency(u.utilidad))}
+                        {u.casa > 0 && fila('Sacaste para la casa', formatCurrency(-u.casa))}
+                        {sinAnotar > 0 && (
+                            <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                                Ojo: salieron {formatCurrency(sinAnotar)} de las cajas sin anotar. Si fueron pagos, guarda menos.
+                            </p>
+                        )}
                         <label className="flex items-center justify-between gap-2 text-sm">
                             Guardar de cada 100
                             <Input className="w-20 h-9 rounded-xl text-right font-black" inputMode="numeric" value={pct || ''} onChange={(e) => cambiarPct(e.target.value)} />
                         </label>
                         {fila('Guarda', formatCurrency(guardar), 'text-emerald-700 dark:text-emerald-400 text-base')}
-                        {fila('Queda libre', formatCurrency(u.utilidad - guardar))}
+                        {fila('Queda libre', formatCurrency(libre - guardar))}
                         {tengo < debe.nomina + debe.fijos + debe.otros && (
                             <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
                                 Ojo: en las cajas hay menos de lo que necesita la quincena. Primero completa eso y después guarda.
@@ -131,7 +157,7 @@ export function Termometro({ gastos, pagos, proveedores, debe, tengo, formatCurr
                 <div className="space-y-2">
                     {meses.map((m) => (
                         <div key={m.mes} className="border-b border-slate-100 dark:border-slate-800 pb-1">
-                            <p className="text-sm font-black">{nombreMes(m.mes)} {temporadaDe(`${m.mes}-01`) === 'alta' ? '🔥' : ''}</p>
+                            <p className="text-sm font-black">{nombreMes(m.mes)} {m.mes.endsWith('-12') ? '🔥' : m.mes.endsWith('-01') ? '🔥 hasta el 15' : ''}{m.mes === hoy.slice(0, 7) ? ' (va a medias)' : ''}</p>
                             {fila(`Vendí (${m.diasConVenta} días anotados)`, formatCurrency(m.ventas))}
                             {fila('Gasté', formatCurrency(m.gastado))}
                             {fila(m.resultado < 0 ? 'Faltó' : 'Quedó', formatCurrency(Math.abs(m.resultado)), m.resultado < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400')}
