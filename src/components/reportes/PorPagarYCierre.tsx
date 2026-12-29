@@ -19,7 +19,7 @@ const corta = (f: string) => !f ? '(sin fecha)' : new Date(`${f}T12:00:00`).toLo
 
 const CLAVE_PCT = 'dp_guardar_pct';
 
-export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; formatCurrency: (v: number) => string }) {
+export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: 'quincena' | 'porpagar'; tengo?: number; formatCurrency: (v: number) => string }) {
     const [datos, setDatos] = useState({
         gastos: [] as Gasto[], recepciones: [] as never[], proveedores: [] as { id: string; nombre: string }[],
         trabajadores: [] as Trabajador[], cajas: [] as never[],
@@ -99,6 +99,15 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         localStorage.setItem(CLAVE_PCT, JSON.stringify(nuevo));
     };
     const sinAnotar = salidasSinAnotar(datos.cajas, hoy);
+    const nombreMes = new Date(`${mes}-15T12:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+    // Días ya pasados de la quincena sin ninguna venta anotada.
+    let sinAbrir: string[] = [];
+    try { sinAbrir = JSON.parse(localStorage.getItem('dp_dias_sin_abrir') || '[]'); } catch { /* sin lista */ }
+    const diasSinVenta: number[] = [];
+    for (let d = rango.desde; d <= rango.hasta; d++) {
+        const fecha = `${mes}-${String(d).padStart(2, '0')}`;
+        if (fecha < hoy && !ventas.has(dia(fecha)) && !sinAbrir.includes(fecha)) diasSinVenta.push(d);
+    }
 
     const refrescar = () => { cargar(); window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'gastos' } })); };
 
@@ -162,8 +171,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         </div>
     );
 
-    return (
-        <>
+    if (parte === 'porpagar') return (
             <Card className="rounded-3xl">
                 <CardContent className="p-5 space-y-3">
                     <div>
@@ -197,11 +205,13 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                     )))}
                 </CardContent>
             </Card>
+    );
 
+    return (
             <Card className="rounded-3xl">
                 <CardContent className="p-5 space-y-3">
                     <div>
-                        <h3 className="font-black text-slate-900 dark:text-white">Cierre de quincena</h3>
+                        <h3 className="font-black text-lg text-slate-900 dark:text-white">Quincena {q} de {nombreMes}</h3>
                         <p className="text-xs text-slate-500">
                             Solo lo que está anotado{enCurso ? '. Va a medias: se compara con los mismos días de la anterior' : ', comparado con la quincena anterior'}.
                         </p>
@@ -211,7 +221,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                             className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent px-3 text-sm font-bold" />
                         {([1, 2] as const).map((n) => (
                             <Button key={n} variant={q === n ? 'default' : 'outline'} aria-pressed={q === n} onClick={() => setQ(n)} className="h-10 rounded-xl font-black">
-                                {n === 1 ? '1 al 15' : `16 al ${rangoQuincena(mes, 2).hasta}`}
+                                Quincena {n}
                             </Button>
                         ))}
                     </div>
@@ -226,6 +236,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                                 {formatCurrency(falta.length ? m.resultado : Math.abs(m.resultado))}
                             </p>
                             {falta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Falta anotar: {falta.join(', ')}.</p>}
+                            {diasSinVenta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Días sin venta anotada: {diasSinVenta.join(', ')}.</p>}
                         </div>
                     )}
                     {chulos.filter((x) => x.vence.startsWith(mes) && Number(x.vence.slice(8)) >= rango.desde && Number(x.vence.slice(8)) <= rango.hasta).map((x) => (
@@ -285,6 +296,5 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                     )}
                 </CardContent>
             </Card>
-        </>
     );
 }
