@@ -1,6 +1,9 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — «Tengo» con detalle por caja (Claude)
+- Bóveda y Análisis muestran de qué cajas sale «Tengo». Se quitó «Llegó y pagué»: repetía el botón «Pagar».
+
 ## 2026-12-28 — Un solo análisis (Claude)
 - El veredicto y el detalle viven en Análisis Financiero (AnalisisNegocio); Bóveda solo muestra la plata.
 - Lo viejo queda tras «Ver los cálculos anteriores»; no se borró ningún dato.

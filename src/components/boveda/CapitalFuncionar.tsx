@@ -20,10 +20,9 @@ import type { Gasto, Trabajador } from '@/types';
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
 const escrito = (n?: number) => (n === undefined ? '' : n.toLocaleString('es-CO'));
 
-export function CapitalFuncionar({ modo, bovedas, formatCurrency, onPagar, onCambio, usuario }: {
+export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usuario }: {
     /** «plata» va en Bóveda; «analisis» en Análisis Financiero. */
     modo: 'plata' | 'analisis';
-    onPagar?: () => void;
     onCambio: () => void;
     usuario: string;
     bovedas: { id: string; nombre: string; saldo: number }[];
@@ -37,6 +36,7 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onPagar, onCam
     const [pagos, setPagos] = useState<Pago[]>([]);
     const [verPagos, setVerPagos] = useState('');
     const [verTodos, setVerTodos] = useState(false);
+    const [verCajas, setVerCajas] = useState(false);
 
     // Se vuelve a leer cada vez que se guarda un pago o una factura.
     useEffect(() => {
@@ -232,6 +232,27 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onPagar, onCam
                         : r.faltan.length === 0 && cifra('Me sobra', r.diferencia, color(r.diferencia))}
                 </div>
 
+                <button type="button" className="text-xs font-bold underline text-slate-600 dark:text-slate-300" onClick={() => setVerCajas(!verCajas)}>
+                    {verCajas ? 'Ocultar las cajas' : 'Ver de dónde sale lo que tengo'}
+                </button>
+                {verCajas && (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 px-3 py-1">
+                        {[...bovedas].filter((b) => b.saldo).sort((a, b) => b.saldo - a.saldo).map((b) => (
+                            <div key={b.id} className="flex justify-between gap-2 text-sm py-1 border-b border-slate-100 dark:border-slate-800">
+                                <span className="font-bold truncate">{b.nombre}</span>
+                                <span className={`font-black shrink-0 ${b.saldo < 0 ? color(-1) : ''}`}>{formatCurrency(b.saldo)}</span>
+                            </div>
+                        ))}
+                        <div className="flex justify-between gap-2 text-sm py-1 font-black">
+                            <span>Total</span>
+                            <span>{formatCurrency(r.tengo)}</span>
+                        </div>
+                        <p className="text-xs text-slate-500 py-1">
+                            Es lo que la app dice que hay en cada caja. Si salió plata y no se anotó, aquí se ve más de lo que hay.
+                        </p>
+                    </div>
+                )}
+
                 {r.faltan.length > 0 && (
                     <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
                         Falta anotar {r.faltan.join(', ')}. La cifra real puede ser mayor.
@@ -245,9 +266,6 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onPagar, onCam
                                 A {c.caja} le falta {formatCurrency(c.necesita - c.tiene)}
                             </p>
                         ))}
-                        <Button onClick={onPagar} className="w-full h-11 rounded-xl font-black uppercase">
-                            Llegó y pagué
-                        </Button>
                         <p className="text-xs text-slate-500">Si vas ganando y de dónde sale cada cifra: en Análisis Financiero.</p>
                     </>
                 ) : (
