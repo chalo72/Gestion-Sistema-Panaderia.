@@ -100,13 +100,17 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     };
     const sinAnotar = salidasSinAnotar(datos.cajas, hoy);
 
-    const refrescar = () => { cargar(); window.dispatchEvent(new Event('nexus-realtime-change')); };
+    const refrescar = () => { cargar(); window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'gastos' } })); };
 
     const marcar = async (x: PorPagar) => {
         const c = getCompromisos().find((k) => k.id === x.compromisoId);
         if (!c || !x.ciclo || guardando) return;
         setGuardando(true);
         try {
+            // Puede que ya se haya anotado en Gastos mientras esta pantalla estaba abierta.
+            const frescos = await db.getAllGastos();
+            const sigue = porPagar({ ...datos, gastos: frescos as never, pagos, compromisos: getCompromisos(), hoy: `${x.fecha.slice(0, 7)}-01`, dias: 31, presupuestos: [] });
+            if (!sigue.some((y) => y.id === x.id)) { toast.info(`${c.nombre} ya estaba anotado en Gastos.`); return; }
             const gasto = {
                 id: generateUUID(), descripcion: c.nombre, monto: Number(c.monto) || 0, categoria: categoriaDelChulo(c),
                 fecha: fechaDelChulo(x.fecha, hoy), estado: 'pagado', metodoPago: 'efectivo',
@@ -128,7 +132,8 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         setGuardando(true);
         try {
             const gasto = datos.gastos.find((g) => g.id === x.gastoId);
-            if (gasto) await db.updateGasto({ ...gasto, estado: 'anulado' } as never);
+            // En cero además de anulado: hay pantallas que suman sin mirar el estado.
+            if (gasto) await db.updateGasto({ ...gasto, estado: 'anulado', monto: 0 } as never);
             updateCompromiso(c.id, sinChulo(c, x.gastoId));
         } catch {
             toast.error('No se pudo quitar. Inténtalo otra vez.');

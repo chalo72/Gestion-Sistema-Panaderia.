@@ -3,7 +3,7 @@ import { conChulo, fechaDelChulo, leerChulos, sinChulo } from './chulo';
 import type { CompromisoFijo } from '@/types';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
-const { fijosDeQuincena, cierreDelMes } = await import('./cierre-mes');
+const { fijosDeQuincena, cierreDelMes, porPagar } = await import('./cierre-mes');
 
 const banco = { id: 'b', nombre: 'Banco Agrario', monto: 500000, categoria: 'Otros', diaDeCobro: 20, frecuencia: 'mensual', activo: true } as unknown as CompromisoFijo;
 const base = { pagos: [], proveedores: [], trabajadores: [], hoy: '2026-12-29', mes: '2026-12', desde: 16, hasta: 31 };
@@ -27,4 +27,12 @@ describe('chulito', () => {
         expect(fijosDeQuincena({ ...base, gastos, compromisos: [marcado] }).falta).toHaveLength(1);
         expect(sinChulo(marcado, 'g0').historialPagos).toEqual([]);
     });
+
+    it('un arriendo pagado a mano 11 días tarde no sigue por pagar', () => {
+        const arriendo = { ...banco, id: 'a', nombre: 'Arriendo', categoria: 'Arriendo', diaDeCobro: 1 } as unknown as CompromisoFijo;
+        const gastos = [{ id: 'm', descripcion: 'Arriendo', monto: 500000, fecha: '2026-12-12', categoria: 'Arriendo', estado: 'pagado' }];
+        const l = porPagar({ ...base, gastos, compromisos: [arriendo] });
+        expect(l.filter((x) => x.fecha === '2026-12-01')).toEqual([]);
+    });
 });
+

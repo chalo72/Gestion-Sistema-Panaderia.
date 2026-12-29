@@ -45,6 +45,7 @@ function pagaElFijo(g: GastoMin, c: CompromisoFijo): boolean {
 }
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const DIAS_ADELANTE = 15;
+const mismaQuincena = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7) && (Number(a.slice(8)) <= 15) === (Number(b.slice(8)) <= 15);
 
 export function porPagar(p: {
     gastos: GastoMin[];
@@ -89,13 +90,16 @@ export function porPagar(p: {
         const pagados = new Set(c.ciclosPagados || []);
         for (const mes of [0, 1]) {
             const cuando = new Date(base.getFullYear(), base.getMonth() + mes, 1, 12);
-            for (const d of diasObjetivoCompromiso(c, cuando.getFullYear(), cuando.getMonth())) {
+            const dias = diasObjetivoCompromiso(c, cuando.getFullYear(), cuando.getMonth());
+            for (const d of dias) {
                 const fecha = `${cuando.getFullYear()}-${String(cuando.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const ciclo = claveCicloCompromiso(c, cuando, d);
                 if (dia(fecha) > fin || pagados.has(ciclo)) continue;
                 const anotado = p.gastos.some((g) => estaPagado(g) && (deChulo.has(g.id)
                     ? chulos.some((x) => x.gastoId === g.id && x.compromisoId === c.id && x.vence === fecha)
-                    : Math.abs(dia(g.fecha) - dia(fecha)) <= 7 && pagaElFijo(g, c)));
+                    // A mano: a 7 días del vencimiento, o en su quincena si ahí vence una sola vez.
+                    : (Math.abs(dia(g.fecha) - dia(fecha)) <= 7 || (dias.filter((o) => (o <= 15) === (d <= 15)).length === 1 && mismaQuincena(aDia(dia(g.fecha)), fecha)))
+                        && pagaElFijo(g, c)));
                 if (!anotado) fijos.push({ id: `${c.id}-${ciclo}`, tipo: 'fijo', nombre: c.nombre, monto: Number(c.monto) || 0, fecha, compromisoId: c.id, ciclo });
             }
         }
