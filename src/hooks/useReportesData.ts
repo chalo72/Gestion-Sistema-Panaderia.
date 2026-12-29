@@ -1,5 +1,7 @@
 
 import { useMemo, useState, useEffect } from 'react';
+import { ventasEntre, ventasReales } from '@/lib/utilidad';
+import { hoyLocal, ymdLocal } from '@/lib/fecha-local';
 import {
     BarChart,
     Bar,
@@ -106,57 +108,34 @@ const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981'
 
 
 
-/** Costo de lo vendido (COGS) = Σ costoBase × cantidad de ítems del periodo. */
-const calcCostoVendidos = (
-    ventasLista: ReportesProps['ventas'],
-    productosLista: NonNullable<ReportesProps['productos']>,
-    periodo: string
-): number => {
-    const ventasPeriodo = ventasLista.filter(v => (v.fecha || '').startsWith(periodo));
-    const costo = ventasPeriodo.reduce((sum, v) => {
-        return sum + (v.items ?? []).reduce((s, item) => {
-            const prod = productosLista.find(p => p.id === item.productoId);
-            const costoUnit = Number(prod?.costoBase) || 0;
-            const qty = Number(item.cantidad) || 0;
-            return s + costoUnit * qty;
-        }, 0);
-    }, 0);
-    return Math.round(costo * 100) / 100;
-};
-
-/** Utilidad bruta = ventas − COGS (no resta gastos operativos). */
-const aplicarCogsAlReporte = <T extends { totalVentas: number; totalGastos: number; utilidadBruta: number }>(
-    base: T,
-    costoVendidos: number
-): T & { costoVendidos: number; utilidadNeta: number } => {
-    const utilidadBruta = Math.round((base.totalVentas - costoVendidos) * 100) / 100;
-    const utilidadNeta = Math.round((utilidadBruta - base.totalGastos) * 100) / 100;
-    return { ...base, costoVendidos, utilidadBruta, utilidadNeta };
-};
-
 export function useReportesData(props: ReportesProps) {
     const { ventas, sesionesCaja = [], gastos, formatCurrency, generarReporte, productos = [], categorias = [], proveedores = [], addGasto, updateGasto, deleteGasto } = props;
     
     
     const { role } = useAuth();
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentMonth = hoyLocal().slice(0, 7);
+    const [ventasDiarias, setVentasDiarias] = useState<VentaDiaria[]>(() => getVentasDiarias());
+    // Una sola cuenta de ventas para todo Reportes: la misma de la quincena.
+    const diasVenta = useMemo(() => ventasReales(sesionesCaja as never, ventasDiarias, ventas), [sesionesCaja, ventasDiarias, ventas]);
+    const reporteDe = (periodo: string) => {
+        const base = generarReporte(periodo);
+        const totalVentas = ventasEntre(diasVenta, `${periodo}-01`, `${periodo}-31`);
+        // «Lo que queda» = ventas − gastos. Los cierres de caja no traen el costo por producto.
+        return { ...base, totalVentas, utilidadBruta: totalVentas - base.totalGastos };
+    };
+    const haceMeses = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() - n, 1); };
 
     const reporteActual = useMemo(() => {
-        const base = generarReporte(currentMonth);
-        return aplicarCogsAlReporte(base, calcCostoVendidos(ventas, productos, currentMonth));
-    }, [ventas, gastos, productos, currentMonth, generarReporte]);
+        return reporteDe(currentMonth);
+    }, [diasVenta, gastos, currentMonth, generarReporte]);
 
     // Datos comparativos últimos 6 meses
     const comparativoData = useMemo(() => {
         const data = [];
         for (let i = 5; i >= 0; i--) {
-            const date = new Date();
-            date.setMonth(date.getMonth() - i);
-            const periodo = date.toISOString().slice(0, 7);
-            const r = aplicarCogsAlReporte(
-                generarReporte(periodo),
-                calcCostoVendidos(ventas, productos, periodo)
-            );
+            const date = haceMeses(i);
+            const periodo = ymdLocal(date).slice(0, 7);
+            const r = reporteDe(periodo);
             data.push({
                 name: date.toLocaleString('es-ES', { month: 'short' }).toUpperCase(),
                 ventas: r.totalVentas,
@@ -165,7 +144,7 @@ export function useReportesData(props: ReportesProps) {
             });
         }
         return data;
-    }, [ventas, gastos, productos, generarReporte]);
+    }, [diasVenta, gastos, generarReporte]);
 
     // Proyección del mes actual basada en días transcurridos
     const proyeccion = useMemo(() => {
@@ -223,15 +202,12 @@ export function useReportesData(props: ReportesProps) {
 
     // Reporte mes anterior
     const prevPeriodo = useMemo(() => {
-        const d = new Date();
-        d.setMonth(d.getMonth() - 1);
-        return d.toISOString().slice(0, 7);
+        return ymdLocal(haceMeses(1)).slice(0, 7);
     }, []);
 
     const reporteMesAnterior = useMemo(() => {
-        const base = generarReporte(prevPeriodo);
-        return aplicarCogsAlReporte(base, calcCostoVendidos(ventas, productos, prevPeriodo));
-    }, [ventas, gastos, productos, prevPeriodo, generarReporte]);
+        return reporteDe(prevPeriodo);
+    }, [diasVenta, gastos, prevPeriodo, generarReporte]);
 
     const calcTrend = (actual: number, anterior: number): string => {
         if (anterior === 0) return actual > 0 ? 'Nuevo' : '—';
@@ -244,9 +220,11 @@ export function useReportesData(props: ReportesProps) {
 
     // Ticket promedio
     const ventasMes = ventas.filter(v => (v.fecha || '').startsWith(currentMonth));
-    const ticketPromedio = ventasMes.length > 0 ? reporteActual.totalVentas / ventasMes.length : 0;
+    // El ticket solo sale de lo que pasó por la registradora.
+    const promedio = (l: { total: number }[]) => l.length > 0 ? l.reduce((s, v) => s + v.total, 0) / l.length : 0;
+    const ticketPromedio = promedio(ventasMes);
     const ventasMesAnt = ventas.filter(v => (v.fecha || '').startsWith(prevPeriodo));
-    const ticketAnterior = ventasMesAnt.length > 0 ? reporteMesAnterior.totalVentas / ventasMesAnt.length : 0;
+    const ticketAnterior = promedio(ventasMesAnt);
 
     // Ratio gasto/venta
     const ratioGasto = reporteActual.totalVentas > 0
@@ -258,36 +236,19 @@ export function useReportesData(props: ReportesProps) {
 
     // ── Estado: Compromisos y Ventas Diarias ──────────────────────
     const [compromisos, setCompromisos] = useState<CompromisoFijo[]>(() => apartarCompromisosDeNomina());
-    const [ventasDiarias, setVentasDiarias] = useState<VentaDiaria[]>(() => getVentasDiarias());
     const [detallesModal, setDetallesModal] = useState<string | null>(null);
 
     // ── Ventas reales de un período: usa POS si el día tiene ventas registradas,
     // si no usa el cierre manual de ese mismo día (mismo criterio ya usado en
     // DashboardGraficos y en quincenaReal más abajo — evita sumar dos veces). ──
-    const calcularVentasBlend = (inicioStr: string, finStr: string) => {
-        let total = 0;
-        const fechasConPOS = new Set<string>();
-        ventas.forEach(v => {
-            const f = (v.fecha || '').slice(0, 10);
-            if (f >= inicioStr && f <= finStr) {
-                total += v.total;
-                fechasConPOS.add(f);
-            }
-        });
-        ventasDiarias.forEach(v => {
-            if (v.fecha >= inicioStr && v.fecha <= finStr && (v.aparte || !fechasConPOS.has(v.fecha))) {
-                total += v.total;
-            }
-        });
-        return total;
-    };
+    const calcularVentasBlend = (inicioStr: string, finStr: string) => ventasEntre(diasVenta, inicioStr, finStr);
     const ventasMesReal = useMemo(
         () => calcularVentasBlend(`${currentMonth}-01`, `${currentMonth}-31`),
-        [ventas, ventasDiarias, currentMonth]
+        [diasVenta, currentMonth]
     );
     const ventasMesAnteriorReal = useMemo(
         () => calcularVentasBlend(`${prevPeriodo}-01`, `${prevPeriodo}-31`),
-        [ventas, ventasDiarias, prevPeriodo]
+        [diasVenta, prevPeriodo]
     );
 
     // ── Producción del Día ────────────────────────────────────
@@ -568,7 +529,7 @@ export function useReportesData(props: ReportesProps) {
         if (reporteActual.totalVentas === 0) return { label: 'Sin datos', color: 'text-slate-400', bg: 'bg-slate-400/10', barra: 'bg-slate-400', pct: 0 };
         const margen = (reporteActual.utilidadBruta / reporteActual.totalVentas) * 100;
         const cobertura = totalCompromisosActivos > 0 ? (reporteActual.totalVentas / totalCompromisosActivos) : 99;
-        const score = Math.min(100, (margen * 0.5) + (Math.min(cobertura, 3) / 3 * 50));
+        const score = Math.max(0, Math.min(100, (margen * 0.5) + (Math.min(cobertura, 3) / 3 * 50)));
         if (score >= 60) return { label: 'Saludable', color: 'text-emerald-500', bg: 'bg-emerald-500/10', barra: 'bg-emerald-500', pct: score };
         if (score >= 35) return { label: 'Moderado', color: 'text-amber-500', bg: 'bg-amber-500/10', barra: 'bg-amber-500', pct: score };
         return { label: 'Crítico', color: 'text-rose-500', bg: 'bg-rose-500/10', barra: 'bg-rose-500', pct: score };
@@ -670,13 +631,13 @@ export function useReportesData(props: ReportesProps) {
             totalDiasPeriodo,
             ventasPOS,
             ventasManuales,
-            ventasTotal: ventasPOS + ventasManuales,
-            ventasTotalDia,
+            ventasTotal: ventasEntre(diasVenta, inicioStr, finStr),
+            ventasTotalDia: ventasEntre(diasVenta, hoyStr, hoyStr),
             totalVentasManualesHistorico,
             label,
             fechasConPOS: Array.from(fechasConPOS),
         };
-    }, [ventas, ventasDiarias, periodoFiltro]);
+    }, [ventas, ventasDiarias, diasVenta, periodoFiltro]);
 
     // ── DIAGNÓSTICO FINANCIERO (GANANCIAS Y PÉRDIDAS DE LA QUINCENA) ──
     const diagnosticoFinanciero = useMemo(() => {
@@ -1021,7 +982,7 @@ export function useReportesData(props: ReportesProps) {
             color: 'text-emerald-500',
             bg: 'bg-emerald-500/10',
             trend: calcTrend(ventasMesReal, ventasMesAnteriorReal),
-            sub: ventasMesReal > reporteActual.totalVentas ? `${ventasMes.length} del POS + cierres manuales` : `${ventasMes.length} transacciones`
+            sub: 'Cierres de caja y ventas del día'
         },
         {
             title: 'Gastos del Mes',
@@ -1033,40 +994,40 @@ export function useReportesData(props: ReportesProps) {
             sub: `${gastosData.length} categorías`
         },
         {
-            title: 'Utilidad Bruta',
+            title: 'Lo que queda',
             value: reporteActual.utilidadBruta,
             icon: DollarSign,
             color: 'text-indigo-500',
             bg: 'bg-indigo-500/10',
             trend: calcTrend(reporteActual.utilidadBruta, reporteMesAnterior.utilidadBruta),
-            sub: `Margen ${margenActual.toFixed(1)}%`
+            sub: 'Ventas − gastos del mes'
         },
         {
-            title: 'Margen Neto',
-            value: `${margenActual.toFixed(1)}%`,
+            title: 'Margen',
+            value: reporteActual.totalVentas > 0 ? `${margenActual.toFixed(1)}%` : '—',
             icon: Percent,
             color: 'text-amber-500',
             bg: 'bg-amber-500/10',
             trend: margenAnterior === 0 ? '—' : `${margenActual >= margenAnterior ? '+' : ''}${(margenActual - margenAnterior).toFixed(1)}pp`,
-            sub: margenActual >= 30 ? 'Saludable ✓' : margenActual >= 15 ? 'Aceptable' : 'Revisar ⚠'
+            sub: reporteActual.totalVentas === 0 ? 'Sin ventas anotadas' : margenActual >= 30 ? 'Saludable ✓' : margenActual >= 15 ? 'Aceptable' : 'Revisar ⚠'
         },
         {
             title: 'Ticket Promedio',
-            value: ticketPromedio,
+            value: ventasMes.length > 0 ? ticketPromedio : '—',
             icon: ShoppingBag,
             color: 'text-cyan-500',
             bg: 'bg-cyan-500/10',
             trend: calcTrend(ticketPromedio, ticketAnterior),
-            sub: `${ventasMes.length} ventas este mes`
+            sub: `${ventasMes.length} ventas en la registradora`
         },
         {
             title: 'Ratio Gasto/Venta',
-            value: `${ratioGasto.toFixed(1)}%`,
+            value: reporteActual.totalVentas > 0 ? `${ratioGasto.toFixed(1)}%` : '—',
             icon: Target,
             color: ratioGasto > 70 ? 'text-rose-500' : ratioGasto > 50 ? 'text-amber-500' : 'text-emerald-500',
             bg: ratioGasto > 70 ? 'bg-rose-500/10' : ratioGasto > 50 ? 'bg-amber-500/10' : 'bg-emerald-500/10',
             trend: ratioGastoAnt === 0 ? '—' : `${ratioGasto <= ratioGastoAnt ? '' : '+'}${(ratioGasto - ratioGastoAnt).toFixed(1)}pp`,
-            sub: ratioGasto > 70 ? 'Alto — revisar' : ratioGasto > 50 ? 'Moderado' : 'Eficiente ✓',
+            sub: reporteActual.totalVentas === 0 ? 'Sin ventas anotadas' : ratioGasto > 70 ? 'Alto — revisar' : ratioGasto > 50 ? 'Moderado' : 'Eficiente ✓',
             onClick: undefined,
         },
         {
@@ -1118,6 +1079,7 @@ export function useReportesData(props: ReportesProps) {
         currentMonth,
         reporteActual,
         comparativoData,
+        diasVenta,
         proyeccion,
         eventosStats,
         hoy: new Date(),

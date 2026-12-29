@@ -44,6 +44,32 @@ export function ventasPorDia(cajas: Caja[], diarias: VentaDia[]): Map<number, nu
 }
 
 /**
+ * La venta de cada día para toda la app: cierres de caja y «Ventas del día», y si la registradora
+ * tiene más ese día (caja todavía abierta), manda la registradora. Nunca se suman las dos.
+ */
+export function ventasReales(cajas: Caja[], diarias: VentaDia[], tickets: { fecha?: string; total?: number; metodoPago?: string }[]): Map<number, number> {
+    const porDia = ventasPorDia(cajas, diarias);
+    const deTickets = new Map<number, number>();
+    for (const t of tickets) {
+        const d = dia(t.fecha || '');
+        if (!Number.isFinite(d) || t.metodoPago === 'credito') continue;
+        deTickets.set(d, (deTickets.get(d) || 0) + (Number(t.total) || 0));
+    }
+    for (const [d, v] of deTickets) if (v > (porDia.get(d) || 0)) porDia.set(d, v);
+    return porDia;
+}
+
+/** Suma entre dos fechas AAAA-MM-DD, incluidas (se compara el texto: «…-31» sirve para cualquier mes). */
+export function ventasEntre(porDia: Map<number, number>, desde: string, hasta: string): number {
+    let total = 0;
+    for (const [d, v] of porDia) {
+        const f = new Date(d * 86400000).toISOString().slice(0, 10);
+        if (f >= desde && f <= hasta) total += v;
+    }
+    return Math.round(total);
+}
+
+/**
  * Plata que salió de las cajas sin quedar como gasto: no se resta (puede ser un retiro), pero se avisa.
  */
 export function salidasSinAnotar(cajas: Caja[], hoy: string): number {

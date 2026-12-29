@@ -8,7 +8,7 @@ import { ymdLocal } from '@/lib/fecha-local';
 
 const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#10b981'];
 
-export function DashboardGraficos({ gastos = [], ventasDiarias = [], ventasPOS = [] }: { gastos: any[], ventasDiarias: any[], ventasPOS: any[] }) {
+export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { gastos: any[], diasVenta: Map<number, number>, ventasPOS: any[] }) {
     const [rango, setRango] = useState<'15d' | '30d' | '12m'>('15d');
 
     const data = useMemo(() => {
@@ -45,30 +45,11 @@ export function DashboardGraficos({ gastos = [], ventasDiarias = [], ventasPOS =
             }
         }
 
-        const fechasConPOS = new Set<string>();
-
-        // Agregar ingresos (Ventas POS)
-        ventasPOS.forEach(v => {
-            const dateStr = (v.fecha || '').slice(0, 10);
-            if (!dateStr) return;
-            fechasConPOS.add(dateStr);
+        // Las mismas ventas por día que usa el resto de la app.
+        diasVenta.forEach((total, d) => {
+            const dateStr = new Date(d * 86400000).toISOString().slice(0, 10);
             const key = rango === '12m' ? dateStr.slice(0, 7) : dateStr;
-            if (map.has(key)) {
-                map.get(key)!.ingresos += Number(v.total) || 0;
-            }
-        });
-
-        // Agregar ingresos (Ventas Diarias) - Solo si no hay POS ese día
-        ventasDiarias.forEach(v => {
-            const dateStr = (v.fecha || '').slice(0, 10);
-            if (!dateStr) return;
-            // Si el día ya tiene ventas POS, no sumamos el cierre manual para evitar conteo doble
-            if (!v.aparte && fechasConPOS.has(dateStr)) return;
-            
-            const key = rango === '12m' ? dateStr.slice(0, 7) : dateStr;
-            if (map.has(key)) {
-                map.get(key)!.ingresos += Number(v.total) || 0;
-            }
+            if (map.has(key)) map.get(key)!.ingresos += total;
         });
 
         // Agregar gastos
@@ -83,7 +64,7 @@ export function DashboardGraficos({ gastos = [], ventasDiarias = [], ventasPOS =
         });
 
         return Array.from(map.values()).sort((a, b) => a.order.localeCompare(b.order));
-    }, [gastos, ventasDiarias, ventasPOS, rango]);
+    }, [gastos, diasVenta, rango]);
 
     // Calcular distribución de gastos (Categorías)
     const gastosPorCategoria = useMemo(() => {
@@ -216,8 +197,8 @@ export function DashboardGraficos({ gastos = [], ventasDiarias = [], ventasPOS =
                 </Card>
                 <Card className="bg-indigo-500/10 border-indigo-500/20 shadow-none">
                     <CardContent className="p-4">
-                        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Rentabilidad Bruta</p>
-                        <p className="text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-1">{rentabilidad.toFixed(1)}%</p>
+                        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Te queda de cada $100</p>
+                        <p className="text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-1">{totalIngresos > 0 ? `$${Math.round(rentabilidad)}` : '—'}</p>
                     </CardContent>
                 </Card>
             </div>

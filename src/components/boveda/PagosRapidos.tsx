@@ -5,11 +5,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { InputPesos } from '@/components/ui/input-pesos';
 import { db } from '@/lib/database';
 import { getBovedas } from '@/lib/boveda-store';
-import { cajaQuePaga, pagoParecido, pagosDeProveedores, type Pago } from '@/lib/capital-funcionar';
-import { anularPago, deEstaSemana, guardarPago, planPagos, type FilaPago } from '@/lib/pagos-rapidos';
+import { cajaQuePaga, dia, pagoParecido, pagosDeProveedores, type Pago } from '@/lib/capital-funcionar';
+import { ventasReales } from '@/lib/utilidad';
+import { getVentasDiarias } from '@/lib/finanzas-personales';
+import { anularPago, deEstaSemana, guardarPago, lunesDe, planPagos, type FilaPago } from '@/lib/pagos-rapidos';
 import { hoyLocal } from '@/lib/fecha-local';
 import { generateUUID } from '@/lib/safe-utils';
-import type { Gasto, GastoCategoria } from '@/types';
+import type { CajaSesion, Gasto, GastoCategoria } from '@/types';
 
 const CASILLA = 'w-full h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-900 dark:text-white';
 const OTROS: { boton: string; categoria: GastoCategoria; ejemplo: string }[] = [
@@ -24,6 +26,8 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     const [gastos, setGastos] = useState<Gasto[]>([]);
     const [pagos, setPagos] = useState<Pago[]>([]);
     const [proveedores, setProveedores] = useState<{ id: string; nombre: string }[]>([]);
+    const [cajas, setCajas] = useState<CajaSesion[]>([]);
+    const [tickets, setTickets] = useState<{ fecha?: string; total?: number }[]>([]);
     const [filas, setFilas] = useState<FilaPago[]>([]);
     const [fecha, setFecha] = useState(hoyLocal);
     const [buscar, setBuscar] = useState('');
@@ -31,7 +35,9 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     const hoy = hoyLocal();
 
     const cargar = useCallback(() => {
-        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores()]).then(([g, r, p]) => {
+        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores(), db.getAllSesionesCaja(), db.getAllVentas()]).then(([g, r, p, c, v]) => {
+            setCajas(c as CajaSesion[]);
+            setTickets(v as never);
             setGastos(g as Gasto[]);
             setPagos(pagosDeProveedores(g as never, r as never));
             setProveedores(p as { id: string; nombre: string }[]);
@@ -140,13 +146,22 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     );
     const totalSemana = semana.reduce((s, x) => s + x.monto, 0) + otrosSemana.reduce((s, g) => s + g.monto, 0);
 
+    // La misma cuenta de ventas que usa la quincena, de lunes a hoy.
+    const vendidos = [...ventasReales(cajas as never, getVentasDiarias(), tickets)].filter(([d]) => d >= dia(lunesDe(hoy)) && d <= dia(hoy));
+    const vendido = Math.round(vendidos.reduce((s, [, v]) => s + v, 0));
+
     return (
         <Card className="rounded-3xl">
             <CardContent className="p-5 space-y-3 text-slate-900 dark:text-white">
                 <div>
                     <h3 className="font-black text-lg">Anotar lo que salió</h3>
                     <p className="text-xs">Marca quién llegó y cuánto pagaste. No mueve inventario.</p>
-                    <p className="text-sm font-black">Esta semana: {formatCurrency(totalSemana)}</p>
+                    <div className="mt-2 space-y-1 text-sm font-black">
+                        <p className="flex justify-between gap-2"><span>Vendido esta semana</span><span className="text-emerald-700 dark:text-emerald-400">{formatCurrency(vendido)}</span></p>
+                        <p className="flex justify-between gap-2"><span>Salió esta semana</span><span>{formatCurrency(totalSemana)}</span></p>
+                        <p className="flex justify-between gap-2 border-t border-slate-200 dark:border-slate-700 pt-1"><span>{vendido >= totalSemana ? 'Va quedando' : 'Salió de más'}</span><span className={vendido >= totalSemana ? '' : 'text-red-600 dark:text-red-400'}>{formatCurrency(Math.abs(vendido - totalSemana))}</span></p>
+                    </div>
+                    <p className="text-xs">De lunes a hoy. {vendidos.length} {vendidos.length === 1 ? 'día' : 'días'} con venta anotada en este aparato.</p>
                 </div>
                 <Button onClick={() => setAbierto(!abierto)} className="w-full h-12 rounded-xl font-black">{abierto ? 'Cerrar' : 'Marcar pagos'}</Button>
                 {abierto && (
