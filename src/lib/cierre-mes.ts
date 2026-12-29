@@ -4,6 +4,7 @@
 import { dia, estaPagado, repiteNomina, type Pago } from '@/lib/capital-funcionar';
 import { claveCicloCompromiso, diasObjetivoCompromiso, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
+import { limiteDe, proveedorDe, proximosPagos, type Presupuesto } from '@/lib/presupuesto';
 import type { CompromisoFijo } from '@/types';
 
 interface GastoMin {
@@ -17,7 +18,7 @@ export interface PorPagar {
     monto: number;
     /** AAAA-MM-DD */
     fecha: string;
-    tipo: 'deuda' | 'fijo' | 'costumbre';
+    tipo: 'deuda' | 'fijo' | 'presupuesto' | 'costumbre';
     /** Solo en los fijos: con qué se marca como pagado. */
     compromisoId?: string;
     ciclo?: string;
@@ -51,6 +52,8 @@ export function porPagar(p: {
     compromisos: CompromisoFijo[];
     trabajadores: { nombre: string; estado?: string }[];
     hoy: string;
+    presupuestos?: Presupuesto[];
+    temporadaBaja?: boolean;
 }): PorPagar[] {
     const hoy = dia(p.hoy);
     const fin = hoy + DIAS_ADELANTE;
@@ -91,10 +94,28 @@ export function porPagar(p: {
         }
     }
 
-    // 3. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
+    // 3. Lo presupuestado con día de llegada. Una compra a crédito del MISMO periodo ya lo cubre:
+    //    se descuenta para no sumarlo dos veces. Las deudas de otros periodos no tocan lo que viene.
+    const porDescontar = deudas
+        .filter((d) => !d.pagadaEl)
+        .map((d) => ({ prov: p.gastos.find((g) => g.id === d.id)?.proveedorId, fecha: dia(d.fecha), queda: d.monto }));
+    const planeado: PorPagar[] = [];
+    for (const x of proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+        let monto = x.monto;
+        for (const d of porDescontar) {
+            if (!x.proveedorId || d.prov !== x.proveedorId || !Number.isFinite(d.fecha) || d.fecha < x.periodo.desde || d.fecha > x.periodo.hasta) continue;
+            const usa = Math.min(d.queda, monto);
+            d.queda -= usa;
+            monto -= usa;
+        }
+        if (monto > 0) planeado.push({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto, fecha: x.fecha });
+    }
+    const conDia = new Set((p.presupuestos || []).filter((x) => x.diaPago && limiteDe(x, !!p.temporadaBaja)).map((x) => proveedorDe(x, p.proveedores)?.id));
+
+    // 4. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
     const costumbre: PorPagar[] = [];
     for (const prov of p.proveedores) {
-        if (p.gastos.some((g) => g.estado === 'pendiente' && g.proveedorId === prov.id)) continue;
+        if (conDia.has(prov.id) || p.gastos.some((g) => g.estado === 'pendiente' && g.proveedorId === prov.id)) continue;
         const porDia = new Map<number, number>();
         for (const x of p.pagos) {
             const d = dia(x.fecha);
@@ -111,7 +132,7 @@ export function porPagar(p: {
         costumbre.push({ id: prov.id, tipo: 'costumbre', nombre: prov.nombre, monto: promedio, fecha: aDia(Math.max(toca, hoy)) });
     }
 
-    return [...deudas, ...fijos, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    return [...deudas, ...fijos, ...planeado, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 export interface ResumenMes {

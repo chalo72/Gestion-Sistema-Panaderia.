@@ -1,6 +1,12 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Presupuestos coordinados con Gestión de Control
+
+- Presupuestos = lo que se piensa gastar (un solo sitio). Manda en «Necesito» y en «Por pagar» (día «Llega pedido / pago»).
+- El estado de cada proveedor sale de lo pagado en SU semana/quincena/mes (`src/lib/presupuesto.ts`); ya no se usa `estado: completado`.
+- Se quitó el botón «Plan de Compras» (repetía la lista). No se borraron datos.
+
 ## 2026-12-28 — «Por pagar» y «Cierre del mes» (Claude)
 - En Análisis Financiero (`PorPagarYCierre`, `src/lib/cierre-mes.ts`). El cierre usa solo lo anotado.
 - Se arregló letra blanca en «Modo alerta»: el body trae color claro; los contenedores propios deben fijar su color.

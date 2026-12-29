@@ -14,6 +14,7 @@ import {
     mismoNombre, nominaQuincena, pagadoPorProveedor, pagosDeProveedores, pagosFijos, porQuincena, repiteNomina,
     type CapitalGuardado, type GastoQuincena, type Pago,
 } from '@/lib/capital-funcionar';
+import { enTemporadaBaja, leerPresupuestos, proveedorDe, quincenaDe } from '@/lib/presupuesto';
 import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
 import type { Gasto, Trabajador } from '@/types';
 
@@ -65,7 +66,17 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
     const fijosPagados = pagosFijos(gastos, hoyLocal());
     const fijosAuto = Math.max(fijosQuincena(compromisos), fijosDeGastos(gastos, hoyLocal()));
     const promedios = pagadoPorProveedor(pagos, proveedores, hoyLocal());
-    const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas, promedios });
+    const baja = enTemporadaBaja();
+    // Dos renglones del mismo proveedor en Presupuestos se suman.
+    const porNombre = new Map<string, number>();
+    for (const x of leerPresupuestos()) {
+        const nombre = proveedorDe(x, proveedores)?.nombre || x.proveedor;
+        const quincena = quincenaDe(x, baja);
+        if (quincena) porNombre.set(nombre, (porNombre.get(nombre) || 0) + quincena);
+    }
+    const topes = [...porNombre].map(([nombre, quincena]) => ({ nombre, quincena }));
+    const topeDe = (nombre: string) => topes.find((t) => mismoNombre(t.nombre, nombre))?.quincena;
+    const r = calcularCapital({ datos, nominaAuto, fijosAuto, bovedas, promedios, topes });
 
     // El colchón es ahorro: hay que tenerlo, pero no es un gasto que baje la ganancia.
     const ahorro = datos.filas.filter((f) => mismoNombre(f.concepto, 'Colchón')).reduce((s, f) => s + porQuincena(f), 0);
@@ -122,12 +133,13 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
             const fila = datos.filas.find((f) => mismoNombre(f.concepto, p.nombre));
             const promedio = promedios.find((x) => x.id === p.id);
             const suyos = pagos.filter((x) => x.proveedorId === p.id);
-            const quincena = fila ? porQuincena(fila) : (promedio?.porSemana || 0) * 2;
-            return { ...p, fila, promedio, suyos, quincena };
+            const tope = topeDe(p.nombre);
+            const quincena = tope ?? (fila ? porQuincena(fila) : (promedio?.porSemana || 0) * 2);
+            return { ...p, fila, promedio, suyos, quincena, tope };
         })
         .sort((a, b) => b.quincena - a.quincena || b.suyos.length - a.suyos.length || a.nombre.localeCompare(b.nombre, 'es'));
-    const sinNada = conDatos.filter((p) => !p.fila && !p.suyos.length).length;
-    const visibles = verTodos ? conDatos : conDatos.filter((p) => p.fila || p.suyos.length);
+    const sinNada = conDatos.filter((p) => !p.fila && !p.tope && !p.suyos.length).length;
+    const visibles = verTodos ? conDatos : conDatos.filter((p) => p.fila || p.tope || p.suyos.length);
 
     const cifra = (titulo: string, valor: number, color = 'text-slate-900 dark:text-white') => (
         <div className="min-w-0 flex sm:block items-baseline justify-between gap-2">
@@ -317,7 +329,7 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
 
                         <div className="space-y-3">
                             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                                Proveedores ({proveedores.length}): lo que la app promedia. Escribe encima para corregirlo.
+                                Proveedores ({proveedores.length}): manda lo que pusiste en Presupuestos; si no tiene, el promedio de lo pagado.
                             </p>
                             {visibles.map((p) => (
                                 <div key={p.id} className="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-3">
@@ -327,15 +339,24 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
                                             {p.quincena ? `${formatCurrency(Math.round(p.quincena / 2))} / semana` : p.suyos.length ? 'falta otro pago' : 'sin pagos'}
                                         </span>
                                     </div>
-                                    <Input
-                                        className={campo}
-                                        inputMode="numeric"
-                                        aria-label={`Cuánto pagas a ${p.nombre}`}
-                                        placeholder={p.quincena && !p.fila ? `${escrito(p.quincena)} por quincena (app)` : 'Cuánto pagas cada vez'}
-                                        value={escrito(p.fila?.monto || undefined)}
-                                        onChange={(e) => escribirProveedor(p.nombre, e.target.value)}
-                                    />
-                                    {p.fila && selects(p.fila)}
+                                    {p.tope ? (
+                                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                            Presupuesto: {formatCurrency(p.tope)} por quincena. Se cambia en la pestaña Presupuestos.
+                                            {(p.promedio?.porSemana || 0) * 2 > p.tope * 1.2 && (
+                                                <span className="block text-amber-700 dark:text-amber-400">En la práctica pagas cerca de {formatCurrency((p.promedio?.porSemana || 0) * 2)}: ajústalo.</span>
+                                            )}
+                                        </p>
+                                    ) : (
+                                        <Input
+                                            className={campo}
+                                            inputMode="numeric"
+                                            aria-label={`Cuánto pagas a ${p.nombre}`}
+                                            placeholder={p.quincena && !p.fila ? `${escrito(p.quincena)} por quincena (app)` : 'Cuánto pagas cada vez'}
+                                            value={escrito(p.fila?.monto || undefined)}
+                                            onChange={(e) => escribirProveedor(p.nombre, e.target.value)}
+                                        />
+                                    )}
+                                    {p.fila && !p.tope && selects(p.fila)}
                                     {p.suyos.length > 0 && (
                                         <button type="button" className="text-xs font-bold underline text-slate-600 dark:text-slate-300" onClick={() => setVerPagos(verPagos === p.id ? '' : p.id)}>
                                             {verPagos === p.id ? 'Ocultar pagos' : `Ver pagos por fecha (${p.suyos.length})`}
