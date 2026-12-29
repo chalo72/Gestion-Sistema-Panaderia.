@@ -16,6 +16,8 @@ interface CobrarModalProps {
   /** Qué se cobra, para que quede claro (ej. "Préstamo para el gas"). */
   detalle?: string;
   debe: number;
+  /** Sin abono: para pagar de una vez lo de varias personas. */
+  soloTodo?: boolean;
   formatCurrency: (n: number) => string;
   onCerrar: () => void;
   onCobrar: (monto: number, metodo: MetodoPago) => Promise<void>;
@@ -24,7 +26,7 @@ interface CobrarModalProps {
 const soloDigitos = (s: string) => s.replace(/\D/g, '');
 const conMiles = (d: string) => d.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-export function CobrarModal({ abierto, nombre, detalle, debe, formatCurrency, onCerrar, onCobrar }: CobrarModalProps) {
+export function CobrarModal({ abierto, nombre, detalle, debe, soloTodo, formatCurrency, onCerrar, onCobrar }: CobrarModalProps) {
   const [modo, setModo] = useState<'todo' | 'abono'>('todo');
   const [abono, setAbono] = useState('');
   const [metodo, setMetodo] = useState<MetodoPago>('efectivo');
@@ -76,9 +78,11 @@ export function CobrarModal({ abierto, nombre, detalle, debe, formatCurrency, on
             <button type="button" className={opcion(modo === 'todo')} onClick={() => setModo('todo')}>
               Pagó todo<br /><span className="font-bold text-xs">{formatCurrency(debe)}</span>
             </button>
-            <button type="button" className={opcion(modo === 'abono')} onClick={() => setModo('abono')}>
-              Abono<br /><span className="font-bold text-xs">pagó una parte</span>
-            </button>
+            {!soloTodo && (
+              <button type="button" className={opcion(modo === 'abono')} onClick={() => setModo('abono')}>
+                Abono<br /><span className="font-bold text-xs">pagó una parte</span>
+              </button>
+            )}
           </div>
 
           {modo === 'abono' && (

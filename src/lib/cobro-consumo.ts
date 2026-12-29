@@ -58,6 +58,33 @@ export function pagoTrabajador(
   };
 }
 
+/** Separa los consumos en sin pagar y pagados, con sus totales (los abonos cuentan como pagado). */
+export function dividirPorPago(creditos: CreditoTrabajador[]) {
+  const sinPagar = creditos.filter(c => c.estado === 'activo' && (Number(c.saldo) || 0) > 0);
+  const pagados = creditos.filter(c => !sinPagar.includes(c));
+  const totalSinPagar = r2(sinPagar.reduce((s, c) => s + (Number(c.saldo) || 0), 0));
+  const total = r2(creditos.reduce((s, c) => s + (Number(c.monto) || 0), 0));
+  return { sinPagar, pagados, totalSinPagar, totalPagado: r2(total - totalSinPagar), total };
+}
+
+/** Un solo pago repartido entre varios consumos, del más viejo al más nuevo. */
+export function pagoVarios(
+  creditos: CreditoTrabajador[],
+  montoPedido: number,
+  metodo: MetodoPago,
+  ahora: Date = new Date(),
+): { credito: CreditoTrabajador; cambios: Partial<CreditoTrabajador> }[] {
+  let resto = montoPedido;
+  const out: { credito: CreditoTrabajador; cambios: Partial<CreditoTrabajador> }[] = [];
+  for (const c of [...creditos].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))) {
+    const cambios = pagoTrabajador(c, resto, metodo, ahora);
+    if (!cambios) continue;
+    resto = r2(resto - (Number(c.saldo) - Number(cambios.saldo)));
+    out.push({ credito: c, cambios });
+  }
+  return out;
+}
+
 /**
  * Pago de un cliente de confianza: se reparte en sus créditos activos, del más viejo al
  * más nuevo. Devuelve los cambios a guardar en cada crédito tocado.

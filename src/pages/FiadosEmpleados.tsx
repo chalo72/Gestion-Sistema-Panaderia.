@@ -20,7 +20,7 @@ import { DetalleCuentaCliente } from '@/components/consumo/DetalleCuentaCliente'
 import { achicarFoto } from '@/lib/achicar-foto';
 import { OrigenCredito, HistorialCredito } from '@/components/nomina/HistorialCredito';
 import { CobrarModal } from '@/components/consumo/CobrarModal';
-import { pagoCliente, pagoTrabajador, ultimosPagosCliente } from '@/lib/cobro-consumo';
+import { dividirPorPago, pagoCliente, pagoTrabajador, pagoVarios, ultimosPagosCliente } from '@/lib/cobro-consumo';
 import type { MetodoPago } from '@/types';
 
 const PREFIJO_CLIENTE = 'cli:';
@@ -65,7 +65,8 @@ export default function FiadosEmpleados({
   const [clienteDetalleId, setClienteDetalleId] = useState<string | null>(null);
   // Cobrar (2026-12-12): "Pagó todo" o "Abono" de una trabajadora o de un cliente de confianza
   const [cobrando, setCobrando] = useState<
-    { tipo: 'trab'; credito: CreditoTrabajador } | { tipo: 'cli'; clienteId: string; nombre: string; debe: number } | null
+    { tipo: 'trab'; credito: CreditoTrabajador } | { tipo: 'cli'; clienteId: string; nombre: string; debe: number }
+    | { tipo: 'varios'; creditos: CreditoTrabajador[]; nombre: string; debe: number; variasPersonas: boolean } | null
   >(null);
   const [editandoCreditoId, setEditandoCreditoId] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState('');
@@ -204,6 +205,13 @@ export default function FiadosEmpleados({
         toast.success(cambios.saldo === 0
           ? `${cobrando.credito.trabajadorNombre} quedó a paz y salvo`
           : `Abono registrado. ${cobrando.credito.trabajadorNombre} debe ${formatCurrency(cambios.saldo || 0)}`);
+      } else if (cobrando.tipo === 'varios') {
+        if (!onUpdateCredito) return;
+        const lista = pagoVarios(cobrando.creditos, monto, metodo);
+        if (lista.length === 0) { toast.error('Ese monto no se puede cobrar'); return; }
+        for (const { credito, cambios } of lista) await onUpdateCredito(credito.id, cambios);
+        const queda = Math.max(0, cobrando.debe - monto);
+        toast.success(queda === 0 ? `Quedó pagado: ${cobrando.nombre}` : `Abono registrado. ${cobrando.nombre}: faltan ${formatCurrency(queda)}`);
       } else {
         if (!onUpdateCreditoCliente) return;
         const lista = pagoCliente(creditosClientes, cobrando.clienteId, monto, metodo);
@@ -249,6 +257,109 @@ export default function FiadosEmpleados({
     }
     return result;
   }, [creditos, filtroTrabajador]);
+
+  const division = dividirPorPago(creditosFiltrados);
+  const pagarTodo = () => {
+    const nombres = [...new Set(division.sinPagar.map(c => c.trabajadorNombre))];
+    setCobrando({ tipo: 'varios', creditos: division.sinPagar, nombre: nombres.join(', '), debe: division.totalSinPagar, variasPersonas: nombres.length > 1 });
+  };
+
+  const tarjeta = (c: CreditoTrabajador) => {
+                const isEditing = editandoCreditoId === c.id;
+                const isPrestamo = c.tipo === 'prestamo';
+                return (
+                  <div key={c.id} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 rounded-xl shadow-sm flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+                    {isEditing ? (
+                      <div className="w-full flex flex-col gap-2">
+                        <div className="flex gap-2">
+                          <select 
+                            className="h-9 rounded-md border px-2 text-xs"
+                            value={editTipo}
+                            onChange={e => setEditTipo(e.target.value as 'consumo'|'prestamo')}
+                          >
+                            <option value="consumo">Consumo</option>
+                            <option value="prestamo">Préstamo</option>
+                          </select>
+                          <Input className="h-9 text-xs flex-1" value={editDesc} onChange={e => setEditDesc(e.target.value)} placeholder="Descripción" />
+                          <Input className="h-9 text-xs w-24" type="text" inputMode="numeric" value={conMiles(editMonto)} onChange={e => setEditMonto(soloDigitos(e.target.value))} placeholder="Monto" />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button size="sm" variant="outline" onClick={() => setEditandoCreditoId(null)}>Cancelar</Button>
+                          <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white" onClick={() => handleUpdate(c)}>Guardar</Button>
+                          <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white" onClick={() => handleDelete(c.id)}>🗑️</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-start gap-3">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isPrestamo ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 dark:bg-slate-800'}`}>
+                            {isPrestamo ? '💸' : '🛍️'}
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                              {c.trabajadorNombre}
+                              {isPrestamo && <span className="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full uppercase tracking-widest font-black">Préstamo</span>}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">{c.descripcion}</p>
+                            <div className="mt-1 space-y-0.5">
+                              <OrigenCredito c={c} />
+                              <HistorialCredito c={c} />
+                            </div>
+                            <div className="flex gap-2 items-center mt-1.5">
+                              <span className="text-[10px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-medium">
+                                {new Date(c.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              {esAdmin && (
+                                <button onClick={() => {
+                                  setEditandoCreditoId(c.id);
+                                  setEditDesc(c.descripcion);
+                                  setEditMonto(String(Math.round(c.monto)));
+                                  setEditTipo(c.tipo || 'consumo');
+                                }} className="text-[10px] text-blue-500 hover:underline font-bold">Editar</button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-0 border-slate-100 dark:border-slate-800 pt-3 sm:pt-0">
+                          <div className="text-right">
+                            <p className="text-lg font-black text-slate-900 dark:text-white">
+                              {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(c.monto)}
+                            </p>
+                            {c.estado === 'activo' && c.saldo > 0 && c.saldo < c.monto && (
+                              <p className="text-xs font-bold text-rose-700 dark:text-rose-400">Debe {formatCurrency(c.saldo)}</p>
+                            )}
+                            <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
+                              c.estado === 'pagado' || c.estado === 'descontado'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+                            }`}>
+                              {c.estado === 'activo' ? 'PENDIENTE' : c.estado}
+                            </span>
+                          </div>
+                          {c.fotoEvidencia ? (
+                            <button type="button" onClick={() => verFoto(c)} aria-label="Ver foto">
+                              <img src={c.fotoEvidencia} alt="Evidencia" className="w-12 h-12 rounded-lg object-cover border border-slate-200" />
+                            </button>
+                          ) : c.tieneFoto && onVerFoto ? (
+                            <button type="button" onClick={() => verFoto(c)} className="w-12 h-12 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500" aria-label="Ver foto">
+                              <Camera className="w-5 h-5" />
+                            </button>
+                          ) : null}
+                          {c.estado === 'activo' && c.saldo > 0 && onUpdateCredito && (
+                            <Button
+                              type="button"
+                              onClick={() => setCobrando({ tipo: 'trab', credito: c })}
+                              className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black"
+                            >
+                              Cobrar
+                            </Button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+  };
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-8 max-w-7xl mx-auto pb-24">
@@ -442,102 +553,25 @@ export default function FiadosEmpleados({
                 <p className="text-slate-400 font-medium">No hay registros para mostrar</p>
               </div>
             ) : (
-              creditosFiltrados.map(c => {
-                const isEditing = editandoCreditoId === c.id;
-                const isPrestamo = c.tipo === 'prestamo';
-                return (
-                  <div key={c.id} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 rounded-xl shadow-sm flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-                    {isEditing ? (
-                      <div className="w-full flex flex-col gap-2">
-                        <div className="flex gap-2">
-                          <select 
-                            className="h-9 rounded-md border px-2 text-xs"
-                            value={editTipo}
-                            onChange={e => setEditTipo(e.target.value as 'consumo'|'prestamo')}
-                          >
-                            <option value="consumo">Consumo</option>
-                            <option value="prestamo">Préstamo</option>
-                          </select>
-                          <Input className="h-9 text-xs flex-1" value={editDesc} onChange={e => setEditDesc(e.target.value)} placeholder="Descripción" />
-                          <Input className="h-9 text-xs w-24" type="text" inputMode="numeric" value={conMiles(editMonto)} onChange={e => setEditMonto(soloDigitos(e.target.value))} placeholder="Monto" />
-                        </div>
-                        <div className="flex gap-2 justify-end">
-                          <Button size="sm" variant="outline" onClick={() => setEditandoCreditoId(null)}>Cancelar</Button>
-                          <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700 text-white" onClick={() => handleUpdate(c)}>Guardar</Button>
-                          <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white" onClick={() => handleDelete(c.id)}>🗑️</Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-start gap-3">
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isPrestamo ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                            {isPrestamo ? '💸' : '🛍️'}
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                              {c.trabajadorNombre}
-                              {isPrestamo && <span className="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full uppercase tracking-widest font-black">Préstamo</span>}
-                            </p>
-                            <p className="text-xs text-slate-500 mt-0.5">{c.descripcion}</p>
-                            <div className="mt-1 space-y-0.5">
-                              <OrigenCredito c={c} />
-                              <HistorialCredito c={c} />
-                            </div>
-                            <div className="flex gap-2 items-center mt-1.5">
-                              <span className="text-[10px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-medium">
-                                {new Date(c.fecha).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                              {esAdmin && (
-                                <button onClick={() => {
-                                  setEditandoCreditoId(c.id);
-                                  setEditDesc(c.descripcion);
-                                  setEditMonto(String(Math.round(c.monto)));
-                                  setEditTipo(c.tipo || 'consumo');
-                                }} className="text-[10px] text-blue-500 hover:underline font-bold">Editar</button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-0 border-slate-100 dark:border-slate-800 pt-3 sm:pt-0">
-                          <div className="text-right">
-                            <p className="text-lg font-black text-slate-900 dark:text-white">
-                              {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(c.monto)}
-                            </p>
-                            {c.estado === 'activo' && c.saldo > 0 && c.saldo < c.monto && (
-                              <p className="text-xs font-bold text-rose-700 dark:text-rose-400">Debe {formatCurrency(c.saldo)}</p>
-                            )}
-                            <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
-                              c.estado === 'pagado' || c.estado === 'descontado'
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                                : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
-                            }`}>
-                              {c.estado === 'activo' ? 'PENDIENTE' : c.estado}
-                            </span>
-                          </div>
-                          {c.fotoEvidencia ? (
-                            <button type="button" onClick={() => verFoto(c)} aria-label="Ver foto">
-                              <img src={c.fotoEvidencia} alt="Evidencia" className="w-12 h-12 rounded-lg object-cover border border-slate-200" />
-                            </button>
-                          ) : c.tieneFoto && onVerFoto ? (
-                            <button type="button" onClick={() => verFoto(c)} className="w-12 h-12 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500" aria-label="Ver foto">
-                              <Camera className="w-5 h-5" />
-                            </button>
-                          ) : null}
-                          {c.estado === 'activo' && c.saldo > 0 && onUpdateCredito && (
-                            <Button
-                              type="button"
-                              onClick={() => setCobrando({ tipo: 'trab', credito: c })}
-                              className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black"
-                            >
-                              Cobrar
-                            </Button>
-                          )}
-                        </div>
-                      </>
+              <>
+                {([['Sin pagar', division.sinPagar, division.totalSinPagar], ['Pagado', division.pagados, division.totalPagado]] as const).map(([titulo, lista, total]) => (
+                  <section key={titulo} className="space-y-3">
+                    <h3 className={`text-sm font-black uppercase tracking-widest ${titulo === 'Pagado' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
+                      {titulo} ({lista.length})
+                    </h3>
+                    {lista.length === 0 && <p className="text-sm text-slate-500">{titulo === 'Pagado' ? 'Todavía nada.' : 'No debe nada.'}</p>}
+                    {lista.map(tarjeta)}
+                    <div className="flex justify-between gap-2 border-t-2 border-slate-200 dark:border-slate-700 pt-2 text-base font-black text-slate-900 dark:text-white">
+                      <span>Total {titulo.toLowerCase()}</span><span>{formatCurrency(total)}</span>
+                    </div>
+                    {titulo === 'Sin pagar' && lista.length > 1 && onUpdateCredito && (
+                      <Button type="button" onClick={pagarTodo} className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black">
+                        Pagar todo ({formatCurrency(total)})
+                      </Button>
                     )}
-                  </div>
-                );
-              })
+                  </section>
+                ))}
+              </>
             )}
           </div>
         </div>
@@ -558,7 +592,8 @@ export default function FiadosEmpleados({
       <CobrarModal
         abierto={!!cobrando}
         nombre={cobrando ? (cobrando.tipo === 'trab' ? cobrando.credito.trabajadorNombre : cobrando.nombre) : ''}
-        detalle={cobrando?.tipo === 'trab' ? cobrando.credito.descripcion : 'cuenta de consumo'}
+        detalle={cobrando?.tipo === 'trab' ? cobrando.credito.descripcion : cobrando?.tipo === 'varios' ? `${cobrando.creditos.length} registros` : 'cuenta de consumo'}
+        soloTodo={cobrando?.tipo === 'varios' && cobrando.variasPersonas}
         debe={cobrando ? (cobrando.tipo === 'trab' ? cobrando.credito.saldo : cobrando.debe) : 0}
         formatCurrency={formatCurrency}
         onCerrar={() => setCobrando(null)}
