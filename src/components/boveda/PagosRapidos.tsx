@@ -96,9 +96,11 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     };
 
     const anular = async (id: string, nombre: string, monto: number) => {
-        if (!window.confirm(`¿Quitar el pago de ${nombre} por ${formatCurrency(monto)}? La plata vuelve a la caja de donde salió.`)) return;
+        if (!window.confirm(`¿Quitar el pago de ${nombre} por ${formatCurrency(monto)}? Si salió de una caja en este aparato, la plata vuelve.`)) return;
         try {
-            if (await anularPago(id, usuario.nombre)) toast.success('Pago quitado.');
+            const r = await anularPago(id, usuario.nombre);
+            if (r === 'devuelto') toast.success('Pago quitado y plata devuelta a la caja.');
+            if (r === 'sin-mover') toast.warning('Pago quitado. No constaba salida de caja en este aparato: no se movió plata.', { duration: 8000 });
         } catch {
             toast.error('No se pudo quitar.');
         }
@@ -152,6 +154,7 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
                         <label className="block text-xs font-black">¿Qué día se pagó?
                             <input type="date" className={CASILLA} value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} />
                         </label>
+                        {fecha !== hoy && <p className="rounded-xl bg-amber-100 dark:bg-amber-900/40 p-2 text-xs font-bold text-amber-800 dark:text-amber-300">Día pasado: si después de pagar ya contaste la caja, elige «Ya la había sacado» para no restarla dos veces.</p>}
                         <p className="font-black">Proveedores</p>
                         <input className={CASILLA} value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar proveedor" />
                         <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">

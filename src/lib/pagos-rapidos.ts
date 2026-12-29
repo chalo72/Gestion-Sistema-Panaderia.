@@ -3,7 +3,7 @@
  * Cada pago queda como gasto y, si se quiere, sale de una caja de la Bóveda.
  */
 import { db } from '@/lib/database';
-import { addMovimientoBoveda, type Boveda } from '@/lib/boveda-store';
+import { addMovimientoBoveda, getMovimientosBoveda, type Boveda } from '@/lib/boveda-store';
 import { cajasQuePrestan, pagarDesdeCaja } from '@/lib/pagar-desde-caja';
 import { generateUUID } from '@/lib/safe-utils';
 import { dia } from '@/lib/capital-funcionar';
@@ -65,23 +65,24 @@ export async function guardarPago(f: FilaPago, fecha: string, usuario: { id: str
     });
 }
 
-/** Deshace un pago hecho aquí: el gasto queda anulado y la plata vuelve a las cajas. */
-export async function anularPago(id: string, usuario: string): Promise<boolean> {
-    const g = ((await db.getAllGastos()) as Gasto[]).find((x) => x.id === id) as (Gasto & { bovedaId?: string }) | undefined;
+/**
+ * Deshace un pago hecho aquí. Devuelve solo los movimientos que de verdad salieron en este aparato
+ * (aunque después hayan cambiado el valor del gasto). Si no consta ninguno, anula sin mover plata.
+ */
+export async function anularPago(id: string, usuario: string): Promise<'devuelto' | 'sin-mover' | false> {
+    const g = ((await db.getAllGastos()) as Gasto[]).find((x) => x.id === id);
     if (!g || g.estado === 'anulado' || g.metadata?.origen !== 'rapido') return false;
     await db.updateGasto({ ...g, estado: 'anulado' as Gasto['estado'], monto: 0 });
-    if (g.bovedaId) {
+    const ids = (g.metadata.movimientos as string[] | undefined) || [];
+    // La lista va del más nuevo al más viejo: deshacer en ese orden.
+    const salidas = getMovimientosBoveda().filter((m) => ids.includes(m.id));
+    for (const m of salidas) {
         addMovimientoBoveda({
-            bovedaDestinoId: g.bovedaId, monto: g.monto, motivo: `Reverso gasto anulado: ${g.descripcion}`,
-            tipo: 'Ingreso', usuarioResponsable: usuario, metodoPago: 'Efectivo',
+            bovedaOrigenId: m.bovedaDestinoId, bovedaDestinoId: m.bovedaOrigenId, monto: m.monto,
+            motivo: m.tipo === 'Transferencia' ? `Devuelve lo prestado: ${g.descripcion}` : `Reverso gasto anulado: ${g.descripcion}`,
+            tipo: m.tipo === 'Egreso' ? 'Ingreso' : m.tipo === 'Ingreso' ? 'Egreso' : 'Transferencia',
+            usuarioResponsable: usuario, metodoPago: 'Efectivo',
         });
-        const prestado = Number(g.metadata.prestado) || 0;
-        if (prestado > 0 && g.metadata.prestaId) {
-            addMovimientoBoveda({
-                bovedaOrigenId: g.bovedaId, bovedaDestinoId: String(g.metadata.prestaId), monto: prestado,
-                motivo: `Devuelve lo prestado: ${g.descripcion}`, tipo: 'Transferencia', usuarioResponsable: usuario, metodoPago: 'Efectivo',
-            });
-        }
     }
-    return true;
+    return salidas.length ? 'devuelto' : 'sin-mover';
 }

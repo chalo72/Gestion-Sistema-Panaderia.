@@ -14,14 +14,16 @@ export async function corregirPago(gasto: Gasto & { bovedaId?: string }, monto: 
         && cuantos('Egreso', `Gasto: ${gasto.descripcion}`) > cuantos('Ingreso', `Reverso gasto anulado: ${gasto.descripcion}`);
     if (salio) {
         // Se devuelve lo anterior y se vuelve a sacar lo correcto: así borrar el gasto después sigue devolviendo bien.
-        addMovimientoBoveda({
+        const devuelto = addMovimientoBoveda({
             bovedaDestinoId: gasto.bovedaId, monto: gasto.monto, motivo: `Reverso gasto anulado: ${gasto.descripcion}`,
             tipo: 'Ingreso', usuarioResponsable: usuario, metodoPago: 'Efectivo',
         });
-        addMovimientoBoveda({
+        const sacado = addMovimientoBoveda({
             bovedaOrigenId: gasto.bovedaId, monto: nuevo, motivo: `Gasto: ${gasto.descripcion}`,
             tipo: 'Egreso', usuarioResponsable: usuario, metodoPago: 'Efectivo',
         });
+        const ids = gasto.metadata?.movimientos as string[] | undefined;
+        if (ids) await db.updateGasto({ ...gasto, monto: nuevo, metadata: { ...gasto.metadata, movimientos: [...ids, devuelto.id, sacado.id] } });
     }
     window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'gastos' } }));
     return salio;
