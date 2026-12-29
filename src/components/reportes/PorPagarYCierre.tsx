@@ -8,7 +8,7 @@ import { GUARDAR_SUGERIDO, temporadaDe } from '@/lib/termometro';
 import { Input } from '@/components/ui/input';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
 import { enTemporadaBaja, leerPresupuestos } from '@/lib/presupuesto';
-import { salidasSinAnotar, ventasPorDia } from '@/lib/utilidad';
+import { salidasSinAnotar, ventasReales } from '@/lib/utilidad';
 import { categoriaDelChulo, conChulo, fechaDelChulo, leerChulos, sinChulo, type Chulo } from '@/lib/chulo';
 import { generateUUID } from '@/lib/safe-utils';
 import { toast } from 'sonner';
@@ -22,7 +22,7 @@ const CLAVE_PCT = 'dp_guardar_pct';
 export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: 'quincena' | 'porpagar'; tengo?: number; formatCurrency: (v: number) => string }) {
     const [datos, setDatos] = useState({
         gastos: [] as Gasto[], recepciones: [] as never[], proveedores: [] as { id: string; nombre: string }[],
-        trabajadores: [] as Trabajador[], cajas: [] as never[],
+        trabajadores: [] as Trabajador[], cajas: [] as never[], tickets: [] as never[],
     });
     const [listo, setListo] = useState(false);
     const [guardando, setGuardando] = useState(false);
@@ -35,9 +35,9 @@ export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: '
     });
 
     const cargar = useCallback(() => {
-        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores(), db.getAllTrabajadores(), db.getAllSesionesCaja()])
-            .then(([gastos, recepciones, proveedores, trabajadores, cajas]) => {
-                setDatos({ gastos, recepciones, proveedores, trabajadores, cajas } as never);
+        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores(), db.getAllTrabajadores(), db.getAllSesionesCaja(), db.getAllVentas()])
+            .then(([gastos, recepciones, proveedores, trabajadores, cajas, tickets]) => {
+                setDatos({ gastos, recepciones, proveedores, trabajadores, cajas, tickets } as never);
                 setListo(true);
             })
             .catch(() => {});
@@ -58,7 +58,7 @@ export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: '
     const semana = lista.filter((x) => !x.pagadaEl && (x.tipo === 'deuda' || dia(x.fecha) <= dia(hoy) + 7));
     const totalSemana = semana.reduce((s, x) => s + x.monto, 0);
 
-    const ventas = ventasPorDia(datos.cajas, getVentasDiarias());
+    const ventas = ventasReales(datos.cajas, getVentasDiarias(), datos.tickets);
     const actual = mes === hoy.slice(0, 7);
     const rango = rangoQuincena(mes, q);
     const diaHoy = Number(hoy.slice(8));

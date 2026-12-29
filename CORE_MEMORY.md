@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Ventas unificadas en Reportes
+
+- Resumen solo contaba la registradora ($0 con cierres de caja). Ahora Reportes, gráfico, quincena y tarjeta semanal usan `ventasReales` (utilidad.ts).
+- «Utilidad bruta / Margen neto» pasan a «Lo que queda» y «Margen» = ventas − gastos.
+
 ## 2026-12-29 — «Anotar lo que salió» (pagos rápidos)
 
 - Arriba de Gestión de Control: chulito por proveedor y botones Familia / Mejoras / Insumos sueltos / Otros; descuenta de la caja o solo anota. No mueve inventario.

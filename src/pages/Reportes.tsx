@@ -421,7 +421,7 @@ export default function Reportes(props: ReportesProps) {
                 {[
                     { label: 'Ventas mes', val: reporteActual.totalVentas, color: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-200 dark:border-emerald-800' },
                     { label: 'Gastos mes', val: reporteActual.totalGastos, color: 'text-rose-600 dark:text-rose-400', border: 'border-rose-200 dark:border-rose-800' },
-                    { label: 'Utilidad bruta (ventas − costo)', val: reporteActual.utilidadBruta, color: 'text-indigo-600 dark:text-indigo-400', border: 'border-indigo-200 dark:border-indigo-800' },
+                    { label: 'Lo que queda (ventas − gastos)', val: reporteActual.utilidadBruta, color: 'text-indigo-600 dark:text-indigo-400', border: 'border-indigo-200 dark:border-indigo-800' },
                     { label: 'Total compromisos', val: totalCompromisosActivos, color: 'text-violet-600 dark:text-violet-400', border: 'border-violet-200 dark:border-violet-800', cta: true },
                 ].map(item => (
                     <div
@@ -556,7 +556,7 @@ export default function Reportes(props: ReportesProps) {
                     </div>
 
                     {/* Nuevo Dashboard Analítico Profesional */}
-                    <DashboardGraficos gastos={gastos || []} ventasDiarias={ventasDiarias || []} ventasPOS={ventas || []} />
+                    <DashboardGraficos gastos={gastos || []} diasVenta={reportesData.diasVenta} ventasPOS={ventas || []} />
 
                     {/* Gráfico de Evolución + Piecharts */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
