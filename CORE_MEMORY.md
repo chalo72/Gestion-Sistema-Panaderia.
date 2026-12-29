@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Chulitos de pago
+
+- En «Cierre de quincena» y «Por pagar», marcar un fijo crea el gasto pagado (src/lib/chulo.ts); desmarcar lo anula. No mueve cajas.
+
 ## 2026-12-29 — Acceso a cierres atrasados
 
 - Botón en Caja y «Registrar» en el aviso: abren Captura Rápida con fecha y turno. Las ventas a mano de un mismo día ahora se suman.

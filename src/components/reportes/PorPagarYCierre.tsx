@@ -9,6 +9,9 @@ import { Input } from '@/components/ui/input';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
 import { enTemporadaBaja, leerPresupuestos } from '@/lib/presupuesto';
 import { salidasSinAnotar, ventasPorDia } from '@/lib/utilidad';
+import { categoriaDelChulo, conChulo, fechaDelChulo, leerChulos, sinChulo, type Chulo } from '@/lib/chulo';
+import { generateUUID } from '@/lib/safe-utils';
+import { toast } from 'sonner';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Gasto, Trabajador } from '@/types';
 
@@ -22,7 +25,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         trabajadores: [] as Trabajador[], cajas: [] as never[],
     });
     const [listo, setListo] = useState(false);
-    const [, setMarcados] = useState(0);
+    const [guardando, setGuardando] = useState(false);
     const [verPagar, setVerPagar] = useState(false);
     const [verMes, setVerMes] = useState(false);
     const [mes, setMes] = useState(() => hoyLocal().slice(0, 7));
@@ -97,12 +100,48 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     };
     const sinAnotar = salidasSinAnotar(datos.cajas, hoy);
 
-    const marcar = (x: PorPagar) => {
+    const refrescar = () => { cargar(); window.dispatchEvent(new Event('nexus-realtime-change')); };
+
+    const marcar = async (x: PorPagar) => {
         const c = getCompromisos().find((k) => k.id === x.compromisoId);
-        if (!c || !x.ciclo || !window.confirm(`¿Marcar ${x.nombre} como pagado? No mueve plata de ninguna caja.`)) return;
-        updateCompromiso(c.id, { ciclosPagados: [...new Set([...(c.ciclosPagados || []), x.ciclo])] });
-        setMarcados((n) => n + 1);
+        if (!c || !x.ciclo || guardando) return;
+        setGuardando(true);
+        try {
+            const gasto = {
+                id: generateUUID(), descripcion: c.nombre, monto: Number(c.monto) || 0, categoria: categoriaDelChulo(c),
+                fecha: fechaDelChulo(x.fecha, hoy), estado: 'pagado', metodoPago: 'efectivo',
+            };
+            await db.addGasto(gasto);
+            updateCompromiso(c.id, conChulo(c, { ciclo: x.ciclo, vence: x.fecha, gastoId: gasto.id, hoy }));
+            toast.success(`${c.nombre} quedó pagado.`);
+        } catch {
+            toast.error('No se pudo guardar. Vuelve a marcarlo.');
+        } finally {
+            setGuardando(false);
+            refrescar();
+        }
     };
+
+    const desmarcar = async (x: Chulo) => {
+        const c = getCompromisos().find((k) => k.id === x.compromisoId);
+        if (!c || guardando || !window.confirm(`¿Quitar el chulito de ${x.nombre}? Vuelve a quedar pendiente.`)) return;
+        setGuardando(true);
+        try {
+            const gasto = datos.gastos.find((g) => g.id === x.gastoId);
+            if (gasto) await db.updateGasto({ ...gasto, estado: 'anulado' } as never);
+            updateCompromiso(c.id, sinChulo(c, x.gastoId));
+        } catch {
+            toast.error('No se pudo quitar. Inténtalo otra vez.');
+        } finally {
+            setGuardando(false);
+            refrescar();
+        }
+    };
+    const casilla = (marcado: boolean, nombre: string, alTocar: () => void) => (
+        <input type="checkbox" checked={marcado} disabled={guardando} onChange={alTocar} aria-label={marcado ? `Quitar pago de ${nombre}` : `Marcar ${nombre} como pagado`}
+            className="h-7 w-7 shrink-0 accent-emerald-600" />
+    );
+    const chulos = leerChulos(getCompromisos());
     const detalle = (x: PorPagar) =>
         x.pagadaEl ? `Parece pagada el ${corta(x.pagadaEl)}: no se suma. Cámbiale la forma de pago en Recibir.`
             : x.tipo === 'deuda' ? `Se debe desde el ${corta(x.fecha)}`
@@ -146,7 +185,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                             <div className="flex justify-between items-center gap-2">
                                 <span className={`text-xs ${x.tipo === 'fijo' && dia(x.fecha) < dia(hoy) ? 'font-bold text-rose-600 dark:text-rose-400' : 'text-slate-500'}`}>{detalle(x)}</span>
                                 {x.tipo === 'fijo' && (
-                                    <button type="button" className="text-xs font-bold underline shrink-0 py-1" onClick={() => marcar(x)}>Ya lo pagué</button>
+                                    <label className="flex items-center gap-1 text-xs font-bold shrink-0 py-1">Pagado {casilla(false, x.nombre, () => marcar(x))}</label>
                                 )}
                             </div>
                         </div>
@@ -184,16 +223,24 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                             {falta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Falta anotar: {falta.join(', ')}.</p>}
                         </div>
                     )}
+                    {chulos.filter((x) => x.vence.startsWith(mes) && Number(x.vence.slice(8)) >= rango.desde && Number(x.vence.slice(8)) <= rango.hasta).map((x) => (
+                        <label key={x.gastoId} className="flex items-center gap-3 rounded-xl bg-emerald-50 dark:bg-emerald-950 px-3 py-2 text-sm text-slate-900 dark:text-white">
+                            {casilla(true, x.nombre, () => desmarcar(x))}
+                            <span className="min-w-0 flex-1">{x.nombre} · pagado</span>
+                            <span className="font-black shrink-0">{formatCurrency(x.monto)}</span>
+                        </label>
+                    ))}
                     {faltaPagar.length > 0 && (
                         <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3 text-slate-900 dark:text-white">
                             <p className="text-sm font-black">Falta pagar en esta quincena: {formatCurrency(totalFalta)}</p>
                             {faltaPagar.map((x) => (
-                                <div key={x.id} className="flex justify-between items-center gap-2 text-sm py-1">
-                                    <span className="min-w-0">{x.nombre} · {dia(x.fecha) < dia(hoy) ? 'venció' : 'el'} {corta(x.fecha)}</span>
+                                <label key={x.id} className="flex items-center gap-3 text-sm py-2">
+                                    {casilla(false, x.nombre, () => marcar(x))}
+                                    <span className="min-w-0 flex-1">{x.nombre} · {dia(x.fecha) < dia(hoy) ? 'venció' : 'el'} {corta(x.fecha)}</span>
                                     <span className="font-black shrink-0">{formatCurrency(x.monto)}</span>
-                                </div>
+                                </label>
                             ))}
-                            <p className="text-xs">Cuando lo pagues, anótalo en Gastos.</p>
+                            <p className="text-xs">Marca lo que ya pagaste: queda anotado como gasto, no lo anotes otra vez. No descuenta plata de las cajas.</p>
                             {!porVenir && <p className="text-xs">Si ya estuviera pagado, quedaría {formatCurrency(m.resultado - totalFalta)}.</p>}
                         </div>
                     )}
