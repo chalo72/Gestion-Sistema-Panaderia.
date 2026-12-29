@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Acceso a cierres atrasados
+
+- Botón en Caja y «Registrar» en el aviso: abren Captura Rápida con fecha y turno. Las ventas a mano de un mismo día ahora se suman.
+
 ## 2026-12-28 — Ficha del negocio
 
 - Arriba en Análisis Financiero: gasto por quincena (nómina, compromisos, proveedores, otros), venta al día, cuánto hay que vender y cuánto ahorrar.

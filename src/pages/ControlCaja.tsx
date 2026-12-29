@@ -1,5 +1,6 @@
 import { efectivoDeCaja, otrosMediosDeCaja } from '@/lib/efectivo-caja';
 import { guardarNequiEnBoveda } from '@/lib/nequi-boveda';
+import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { generateUUID } from '@/lib/safe-utils';
 import { useState, useMemo, useEffect } from 'react';
 import {
@@ -1600,6 +1601,13 @@ export function ControlCaja({
                         </div>
                     ))}
                 </div>
+            )}
+
+            {(esAdmin || usuario?.rol === 'GERENTE') && (
+                <button type="button" onClick={() => irARegistrarAtrasado()} className="w-full md:w-auto md:self-start mb-3 rounded-2xl border-2 border-amber-500 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-left text-slate-900 dark:text-white">
+                    <span className="block text-sm font-black">📅 Registrar un cierre de otro día</span>
+                    <span className="block text-xs">Para cajas que no se anotaron a tiempo. Si la caja quedó abierta, ciérrala aquí; no la anotes allá.</span>
+                </button>
             )}
 
             {/* ══ MÓVIL: ACCESO RÁPIDO A TODAS LAS CAJAS ABIERTAS (Principal, Helados, Micheladas, etc.) ══

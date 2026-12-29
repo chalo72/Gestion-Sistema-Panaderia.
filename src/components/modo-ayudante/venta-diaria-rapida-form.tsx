@@ -15,6 +15,7 @@ import { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { getVentasDiarias, fechaLocalHoy } from '@/lib/finanzas-personales';
+import { leerAtrasado, olvidarAtrasado } from '@/lib/atrasado';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,14 @@ export function VentaDiariaRapidaForm(props: Props) {
 
     const [cajaExtraNombre, setCajaExtraNombre] = useState('');
 
+    // Si se llegó desde Caja o desde el aviso «Falta registrar», la fecha y el turno vienen puestos.
+    useEffect(() => {
+        const pedido = leerAtrasado();
+        if (!pedido) return;
+        olvidarAtrasado();
+        setFormVenta((p) => ({ ...p, fecha: pedido.fecha || p.fecha, turno: pedido.turno || p.turno }));
+    }, [setFormVenta]);
+
     // 🩹 2026-10-09: ¿qué días ya tienen cierre? (para no repetir días)
     const cierres = getVentasDiarias();
     const fechasConCierre = new Set(cierres.map((v) => (v.fecha || '').slice(0, 10)));
@@ -106,6 +115,14 @@ export function VentaDiariaRapidaForm(props: Props) {
             return;
         }
         const mismoTurno = cierresDelDia.find((v) => (v.turno || 'Día Completo') === turno);
+        // Cajas que faltaban ese día: se agregan aparte (así llegan a la Bóveda), sin tocar lo anotado.
+        const nuevas = Object.entries((formVenta as any).cajas || {}).filter(([k, v]) => k !== 'Gastos/Salidas' && Number(v) > 0).map(([k]) => k);
+        const sonOtrasCajas = nuevas.length > 0 && cierresDelDia.every((v) => !!v.cajas && nuevas.every((k) => !(Number((v.cajas as Record<string, number>)[k]) > 0)));
+        if (mismoTurno && sonOtrasCajas) {
+            if (!window.confirm(`El ${formVenta.fecha} ya tiene ${fmtPesos(mismoTurno.total)} de otras cajas.\n\n¿Agregar ${nuevas.join(', ')} por ${fmtPesos(total)}?`)) return;
+            handleAddVentaDiaria();
+            return;
+        }
         if (mismoTurno) {
             if (Math.round(mismoTurno.total) === Math.round(total)) {
                 toast.info(`El ${formVenta.fecha} (${turno}) ya está registrado igual: ${fmtPesos(total)}. No se guardó otra vez.`, { duration: 5000 });

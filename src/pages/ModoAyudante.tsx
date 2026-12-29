@@ -36,6 +36,7 @@ import type {
 } from '@/types';
 import { LibretaHornoForm } from '@/components/produccion/libreta-horno-form';
 import { GastoDiarioForm } from '@/components/gastos/gasto-diario-form';
+import { leerAtrasado } from '@/lib/atrasado';
 import { VentaDiariaRapidaForm } from '@/components/modo-ayudante/venta-diaria-rapida-form';
 
 interface ModoAyudanteProps {
@@ -180,6 +181,7 @@ export default function ModoAyudante({
             <Seccion
                 titulo="Venta del Día"
                 subtitulo="Registra el cierre de un día atrasado (elige la fecha arriba)"
+                defaultAbierto={!!leerAtrasado()}
                 icono={<ShoppingCart className="w-4.5 h-4.5 text-indigo-600" />}
                 colorClass="bg-indigo-500/10"
             >

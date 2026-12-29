@@ -29,11 +29,14 @@ export function ventasPorDia(cajas: Caja[], diarias: VentaDia[]): Map<number, nu
         const d = dia(diaDeLaCaja(c));
         if (venta > 0) deCajas.set(d, (deCajas.get(d) || 0) + venta);
     }
+    // Los registros a mano de un mismo día (turnos, cajas que faltaban) se suman entre sí.
+    const aMano = new Map<number, number>();
     for (const v of diarias) {
         const d = dia(v.fecha);
         const venta = (Number(v.total) || 0) - (Number(v.totalCredito) || 0);
-        if (venta > 0) deCajas.set(d, Math.max(deCajas.get(d) || 0, venta));
+        if (venta > 0) aMano.set(d, (aMano.get(d) || 0) + venta);
     }
+    for (const [d, venta] of aMano) deCajas.set(d, Math.max(deCajas.get(d) || 0, venta));
     return deCajas;
 }
 

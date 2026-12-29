@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
 
 import { dia } from './capital-funcionar';
-import { calcularUtilidad, salidasSinAnotar, ventasPorDia } from './utilidad';
+import { ventasPorDia, calcularUtilidad, salidasSinAnotar } from './utilidad';
 
 const fecha = (n: number) => new Date(Date.UTC(2026, 11, 28 - n)).toISOString().slice(0, 10);
 const debe = { nomina: 300000, fijos: 100000, otros: 400000 };
@@ -57,5 +57,10 @@ describe('utilidad: pagos de Nómina y datos incompletos', () => {
         const gastos = [{ monto: 2000000, fecha: '2026-12-16', estado: 'pagado', categoria: 'Arriendo' }];
         const u = calcularUtilidad({ ventas: new Map(), gastos, pagos: [], proveedores: [], debe: { nomina: 0, fijos: 1000000, otros: 0 }, hoy: '2026-12-29' });
         expect(u.costos.fijos).toBe(1000000);
+    });
+
+    it('dos registros a mano del mismo día se suman', () => {
+        const m = ventasPorDia([], [{ fecha: '2026-12-20', total: 100000 }, { fecha: '2026-12-20', total: 50000 }]);
+        expect([...m.values()]).toEqual([150000]);
     });
 });
