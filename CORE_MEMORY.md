@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Ficha del negocio
+
+- Arriba en Análisis Financiero: gasto por quincena (nómina, compromisos, proveedores, otros), venta al día, cuánto hay que vender y cuánto ahorrar.
+- El semáforo y el termómetro quedaron detrás de «Ver lo que de verdad salió y el termómetro».
+
 ## 2026-12-28 — Cuentas por quincena
 
 - «Cierre de quincena» (1–15 / 16–fin): cada pago en la quincena de su fecha, «falta pagar», comparación y cuánto guardar al cerrar.

@@ -17,6 +17,8 @@ import {
 import { enTemporadaBaja, leerPresupuestos, proveedorDe, quincenaDe } from '@/lib/presupuesto';
 import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
 import { Termometro } from '@/components/boveda/Termometro';
+import { FichaNegocio } from '@/components/boveda/FichaNegocio';
+import { cuadrar } from '@/lib/ficha-negocio';
 import type { Gasto, Trabajador } from '@/types';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
@@ -39,6 +41,7 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
     const [verPagos, setVerPagos] = useState('');
     const [verTodos, setVerTodos] = useState(false);
     const [verCajas, setVerCajas] = useState(false);
+    const [verMas, setVerMas] = useState(false);
 
     // Se vuelve a leer cada vez que se guarda un pago o una factura.
     useEffect(() => {
@@ -222,16 +225,45 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
         setNuevoFijo({ nombre: '', monto: '' });
     };
 
+    // Ficha del negocio: los mismos valores de esta tarjeta, renglón por renglón.
+    const fichaProveedores = conDatos.filter((p) => p.quincena > 0).map((p) => ({
+        nombre: p.nombre,
+        detalle: p.tope ? 'Fijo: el de Presupuestos'
+            : p.fila ? `Fijo: ${p.fila.cada === 'semana' ? 'cada semana' : p.fila.cada === 'mes' ? 'cada mes' : 'cada quincena'}`
+                : `Variable: cerca de ${formatCurrency(Math.round(p.quincena / 2))} por semana`,
+        monto: p.quincena,
+    }));
+    const fichaOtros = [
+        ...datos.filas.filter((f) => !esProveedor(f.concepto) && !mismoNombre(f.concepto, 'Colchón') && !topes.some((t) => mismoNombre(t.nombre, f.concepto)))
+            .map((f) => ({ nombre: f.concepto || 'Sin nombre', monto: porQuincena(f) })),
+        ...topes.filter((t) => !esProveedor(t.nombre)).map((t) => ({ nombre: t.nombre, detalle: 'Presupuesto', monto: t.quincena })),
+    ].filter((x) => x.monto > 0);
+    const costoOtros = r.necesito - r.nomina - r.fijos - ahorro;
+
     return (
         <Card className="rounded-3xl">
             <CardContent className="p-5 space-y-4">
                 {modo === 'analisis' && (
+                    <FichaNegocio
+                        faltan={r.faltan} formatCurrency={formatCurrency}
+                        nomina={cuadrar(datos.nomina !== undefined ? [] : activos.map((t) => ({ nombre: t.nombre, detalle: OFICIO[t.rol] || t.rol, monto: Math.round((Number(t.salarioBase) || 0) / 2) })), r.nomina, 'Nómina')}
+                        compromisos={cuadrar(datos.fijos !== undefined ? [] : compromisos.map((c) => ({ nombre: c.nombre, detalle: CADA[c.frecuencia || 'mensual'], monto: Math.round(compromisoAMensual(c) / 2) })), r.fijos, 'Arriendo y servicios')}
+                        proveedores={fichaProveedores}
+                        otros={cuadrar(fichaOtros, costoOtros - fichaProveedores.reduce((s, x) => s + x.monto, 0), 'Otros')}
+                    />
+                )}
+                {modo === 'analisis' && (
+                    <Button variant="outline" onClick={() => setVerMas(!verMas)} className="w-full h-11 rounded-xl font-black">
+                        {verMas ? 'Ocultar' : 'Ver lo que de verdad salió y el termómetro'}
+                    </Button>
+                )}
+                {modo === 'analisis' && verMas && (
                     <UtilidadSemaforo
                         gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
                         debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
                     />
                 )}
-                {modo === 'analisis' && (
+                {modo === 'analisis' && verMas && (
                     <Termometro
                         gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
                         debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
