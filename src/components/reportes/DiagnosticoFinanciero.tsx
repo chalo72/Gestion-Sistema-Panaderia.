@@ -1729,7 +1729,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                     {/* ── MODO ALERTA SUPERVIVENCIA + ANÁLISIS OPERATIVO ── */}
                     {puedeVerSupervivencia && (
                     <div className={cn(
-                        'rounded-2xl border-2 p-4 space-y-4 shadow-sm',
+                        'rounded-2xl border-2 p-4 space-y-4 shadow-sm text-slate-900 dark:text-white',
                         panoramaSupervivencia.nivel === 'critico' && 'border-rose-500/50 bg-rose-500/5',
                         panoramaSupervivencia.nivel === 'alerta' && 'border-amber-500/50 bg-amber-500/5',
                         panoramaSupervivencia.nivel === 'ok' && 'border-emerald-500/40 bg-emerald-500/5',
@@ -2367,7 +2367,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                                                 className="text-right bg-card/80 rounded-xl px-4 py-2 border border-white/10 cursor-pointer hover:bg-white/10 transition-colors shadow-sm"
                                             >
                                                 <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Ventas registradas hoy</p>
-                                                <p className="text-xl font-black text-amber-400">{formatCurrency(quincenaReal.ventasTotalDia)}</p>
+                                                <p className="text-xl font-black text-amber-600 dark:text-amber-400">{formatCurrency(quincenaReal.ventasTotalDia)}</p>
                                             </div>
                                         )}
                                         <div className="flex items-center justify-center w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 text-muted-foreground shrink-0 cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-colors">

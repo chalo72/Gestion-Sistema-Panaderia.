@@ -1,0 +1,130 @@
+/**
+ * «Por pagar con fecha» y «Cierre del mes», con lo que ya está anotado.
+ */
+import { dia, estaPagado, repiteNomina, type Pago } from '@/lib/capital-funcionar';
+import { claveCicloCompromiso, diasObjetivoCompromiso, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
+import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
+import type { CompromisoFijo } from '@/types';
+
+interface GastoMin {
+    id: string; descripcion?: string; monto: number; fecha: string;
+    estado?: string; categoria: string; proveedorId?: string;
+}
+
+export interface PorPagar {
+    id: string;
+    nombre: string;
+    monto: number;
+    /** AAAA-MM-DD */
+    fecha: string;
+    tipo: 'deuda' | 'fijo' | 'costumbre';
+    /** Solo en los fijos: con qué se marca como pagado. */
+    compromisoId?: string;
+    ciclo?: string;
+}
+
+const aDia = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
+const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export const DIAS_ADELANTE = 15;
+
+export function porPagar(p: {
+    gastos: GastoMin[];
+    pagos: Pago[];
+    proveedores: { id: string; nombre: string }[];
+    compromisos: CompromisoFijo[];
+    trabajadores: { nombre: string; estado?: string }[];
+    hoy: string;
+}): PorPagar[] {
+    const hoy = dia(p.hoy);
+    const fin = hoy + DIAS_ADELANTE;
+    const nombreProveedor = (id?: string) => p.proveedores.find((x) => x.id === id)?.nombre;
+
+    // 1. Lo anotado como pendiente (compras a crédito). No se sabe el plazo: la fecha es desde cuándo se debe.
+    const deudas: PorPagar[] = p.gastos
+        .filter((g) => g.estado === 'pendiente' && Number(g.monto) > 0)
+        .map((g) => ({
+            id: g.id, tipo: 'deuda', monto: Number(g.monto), fecha: aDia(dia(g.fecha)),
+            nombre: nombreProveedor(g.proveedorId) || g.descripcion || 'Sin nombre',
+        }));
+
+    // 2. Arriendo, servicios y cuotas: este mes (vencidos incluidos) y el que viene.
+    const fijos: PorPagar[] = [];
+    const base = new Date(`${p.hoy}T12:00:00`);
+    for (const c of p.compromisos) {
+        if (!c.activo || c.esPropietario || esCompromisoYaEnNomina(c) || repiteNomina(c, p.trabajadores)) continue;
+        const pagados = new Set(c.ciclosPagados || []);
+        for (const mes of [0, 1]) {
+            const cuando = new Date(base.getFullYear(), base.getMonth() + mes, 1, 12);
+            for (const d of diasObjetivoCompromiso(c, cuando.getFullYear(), cuando.getMonth())) {
+                const fecha = `${cuando.getFullYear()}-${String(cuando.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const ciclo = claveCicloCompromiso(c, cuando, d);
+                if (dia(fecha) > fin || pagados.has(ciclo)) continue;
+                const anotado = p.gastos.some((g) => estaPagado(g)
+                    && Math.abs(dia(g.fecha) - dia(fecha)) <= 7
+                    && (Number(g.monto) === Number(c.monto) || plano(g.descripcion || '').includes(plano(c.nombre))));
+                if (!anotado) fijos.push({ id: `${c.id}-${ciclo}`, tipo: 'fijo', nombre: c.nombre, monto: Number(c.monto) || 0, fecha, compromisoId: c.id, ciclo });
+            }
+        }
+    }
+
+    // 3. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
+    const costumbre: PorPagar[] = [];
+    for (const prov of p.proveedores) {
+        if (p.gastos.some((g) => g.estado === 'pendiente' && g.proveedorId === prov.id)) continue;
+        const porDia = new Map<number, number>();
+        for (const x of p.pagos) {
+            const d = dia(x.fecha);
+            if (x.proveedorId === prov.id && d <= hoy && d > hoy - 56) porDia.set(d, (porDia.get(d) || 0) + x.monto);
+        }
+        const dias = [...porDia.keys()].sort((a, b) => a - b);
+        if (dias.length < 3) continue;
+        const ultimo = dias[dias.length - 1];
+        const cada = Math.round((ultimo - dias[0]) / (dias.length - 1));
+        const toca = ultimo + cada;
+        // Menos de 5 días no es una costumbre; si ya pasó más de un ciclo, dejó de venir.
+        if (cada < 5 || toca > fin || toca < hoy - cada) continue;
+        const promedio = Math.round([...porDia.values()].reduce((s, v) => s + v, 0) / dias.length);
+        costumbre.push({ id: prov.id, tipo: 'costumbre', nombre: prov.nombre, monto: promedio, fecha: aDia(Math.max(toca, hoy)) });
+    }
+
+    return [...deudas, ...fijos, ...costumbre].sort((a, b) => dia(a.fecha) - dia(b.fecha));
+}
+
+export interface ResumenMes {
+    ventas: number;
+    diasConVenta: number;
+    nomina: number;
+    fijos: number;
+    proveedores: number;
+    otros: number;
+    gastado: number;
+    resultado: number;
+    casa: number;
+}
+
+/** El mes AAAA-MM, solo con lo anotado; `hastaDia` sirve para comparar un mes a medias con los mismos días. */
+export function cierreDelMes(p: {
+    mes: string;
+    ventas: Map<number, number>;
+    gastos: GastoMin[];
+    pagos: Pago[];
+    hastaDia?: number;
+}): ResumenMes {
+    const hasta = p.hastaDia ?? 31;
+    const enMes = (fecha: string) => {
+        const d = aDia(dia(fecha));
+        return d.startsWith(p.mes) && Number(d.slice(8)) <= hasta;
+    };
+    const delMes = [...p.ventas].filter(([d]) => enMes(aDia(d)));
+    const suma = (l: { monto: number }[]) => Math.round(l.reduce((s, x) => s + (Number(x.monto) || 0), 0));
+    const gastos = p.gastos.filter((g) => estaPagado(g) && g.fecha && enMes(g.fecha) && g.categoria !== 'Venta');
+    const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(normalizarCategoriaGasto(g.categoria as never))));
+    const aparte = ['Nómina', 'Arriendo', 'Servicios', 'Familia'];
+    const ventas = Math.round(delMes.reduce((s, [, v]) => s + v, 0));
+    const nomina = de('Nómina');
+    const fijos = de('Arriendo', 'Servicios');
+    const proveedores = suma(p.pagos.filter((x) => enMes(x.fecha)));
+    const otros = suma(gastos.filter((g) => !g.proveedorId && !aparte.includes(normalizarCategoriaGasto(g.categoria as never))));
+    const gastado = nomina + fijos + proveedores + otros;
+    return { ventas, diasConVenta: delMes.length, nomina, fijos, proveedores, otros, gastado, resultado: ventas - gastado, casa: de('Familia') };
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CapitalFuncionar } from '@/components/boveda/CapitalFuncionar';
+import { PorPagarYCierre } from '@/components/reportes/PorPagarYCierre';
 import { getBovedas } from '@/lib/boveda-store';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -15,6 +16,9 @@ export function AnalisisNegocio({ formatCurrency }: { formatCurrency: (v: number
     }, [recargar]);
 
     return (
+        <>
         <CapitalFuncionar modo="analisis" bovedas={bovedas} formatCurrency={formatCurrency} onCambio={recargar} usuario={usuario?.nombre || 'Administrador'} />
+        <PorPagarYCierre tengo={bovedas.reduce((s, b) => s + b.saldo, 0)} formatCurrency={formatCurrency} />
+        </>
     );
 }
