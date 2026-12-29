@@ -91,6 +91,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                     <p className={`text-xs font-bold ${tengo >= totalSemana ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                         {tengo >= totalSemana ? 'Alcanza' : 'No alcanza'}: en las cajas hay {formatCurrency(tengo)}.
                     </p>
+                    {lista.some((x) => x.pagadaEl) && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Hay deudas que parecen ya pagadas y no se suman. Revísalas en la lista.</p>}
                     {nomina > 0 && <p className="text-xs text-slate-500">Aparte, la nómina de la quincena: {formatCurrency(nomina)} (no tiene día fijo anotado).</p>}
                     <Button variant="outline" onClick={() => setVerPagar(!verPagar)} className="w-full h-11 rounded-xl font-black">
                         {verPagar ? 'Cerrar' : `Ver por fecha (${DIAS_ADELANTE} días)`}

@@ -42,6 +42,13 @@ describe('casos que encontró la revisión', () => {
         expect(nombres([{ id: 'i', monto: 90000, fecha: '2026-12-09', categoria: 'Servicios', descripcion: 'Pipeta' }] as never[])).toEqual([]);
     });
 
+    it('una compra de agua embotellada no es el recibo del agua', () => {
+        const agua = { ...gas, id: 'agua', nombre: 'Agua' };
+        const gastos = [{ id: 'b', monto: 18000, fecha: '2026-12-09', categoria: 'Otros', proveedorId: 'p1', descripcion: 'Agua cristal 300*24' }];
+        expect(porPagar({ ...base, compromisos: [agua], gastos })).toHaveLength(1);
+        expect(porPagar({ ...base, compromisos: [agua], gastos: [{ id: 'r', monto: 85000, fecha: '2026-12-09', categoria: 'Servicios', descripcion: 'Recibo agua' }] })).toEqual([]);
+    });
+
     it('aguanta fechas mal escritas', () => {
         const malos = [{ id: 'm', monto: 5, fecha: '2026/12/5x', categoria: 'Otros', estado: 'pendiente' }, { id: 'n', monto: 5, fecha: '', categoria: 'Otros' }];
         expect(porPagar({ ...base, gastos: malos })).toHaveLength(1);

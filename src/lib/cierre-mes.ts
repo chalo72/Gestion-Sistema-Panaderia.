@@ -33,9 +33,12 @@ const APARTE = ['Nómina', 'Arriendo', 'Servicios', 'Familia'];
 /** ¿Este gasto es el pago de este fijo? Por nombre (palabra completa) o mismo valor en la misma categoría. */
 function pagaElFijo(g: GastoMin, c: CompromisoFijo): boolean {
     const nombre = plano(c.nombre || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (nombre && new RegExp(`(^|[^a-z0-9])${nombre}($|[^a-z0-9])`).test(plano(g.descripcion || ''))) return true;
     const cat = categoriaDe(c.categoria);
-    return Number(g.monto) === Number(c.monto) && categoriaDe(g.categoria) === cat
+    const suCategoria = categoriaDe(g.categoria);
+    // «Agua cristal» comprada a un proveedor no es el recibo del agua.
+    if (nombre && new RegExp(`(^|[^a-z0-9])${nombre}($|[^a-z0-9])`).test(plano(g.descripcion || ''))
+        && (suCategoria === cat || (!g.proveedorId && suCategoria !== 'Materia Prima'))) return true;
+    return Number(g.monto) === Number(c.monto) && suCategoria === cat
         && (cat === 'Arriendo' || cat === 'Servicios' || !g.proveedorId);
 }
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -144,7 +147,7 @@ export function cierreDelMes(p: {
     const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(categoriaDe(g.categoria))));
     // Un gasto viejo («nomina») con proveedor ya cuenta arriba: aquí no se repite.
     const apartados = new Set(p.gastos.filter((g) => APARTE.includes(categoriaDe(g.categoria))).map((g) => g.id));
-    const sinFecha = [...p.gastos.filter(estaPagado), ...p.pagos].filter((x) => !Number.isFinite(dia(x.fecha))).length;
+    const sinFecha = new Set([...p.gastos.filter(estaPagado), ...p.pagos].filter((x) => !Number.isFinite(dia(x.fecha))).map((x) => x.id)).size;
     const ventas = Math.round(delMes.reduce((s, [, v]) => s + v, 0));
     const nomina = de('Nómina');
     const fijos = de('Arriendo', 'Servicios');
