@@ -32,6 +32,30 @@ describe('porPagar', () => {
     });
 });
 
+describe('casos que encontró la revisión', () => {
+    const gas = { ...arriendo, id: 'gas', nombre: 'Gas', monto: 90000, categoria: 'Servicios', diaDeCobro: 10 } as CompromisoFijo;
+    const nombres = (gastos: never[]) => porPagar({ ...base, compromisos: [gas], gastos }).map((x) => x.nombre);
+
+    it('no da por pagado un fijo por un pedazo de palabra ni por un valor igual de otra cosa', () => {
+        expect(nombres([{ id: 'g', monto: 35000, fecha: '2026-12-09', categoria: 'Materia Prima', descripcion: 'Gaseosa Postobon' }] as never[])).toEqual(['Gas']);
+        expect(nombres([{ id: 'h', monto: 90000, fecha: '2026-12-09', categoria: 'Materia Prima', proveedorId: 'p1', descripcion: 'Harina' }] as never[])).toEqual(['Gas']);
+        expect(nombres([{ id: 'i', monto: 90000, fecha: '2026-12-09', categoria: 'Servicios', descripcion: 'Pipeta' }] as never[])).toEqual([]);
+    });
+
+    it('aguanta fechas mal escritas', () => {
+        const malos = [{ id: 'm', monto: 5, fecha: '2026/12/5x', categoria: 'Otros', estado: 'pendiente' }, { id: 'n', monto: 5, fecha: '', categoria: 'Otros' }];
+        expect(porPagar({ ...base, gastos: malos })).toHaveLength(1);
+        const r = cierreDelMes({ mes: '2026-12', ventas: new Map([[NaN, 9]]), gastos: malos, pagos: [pago('1', '', 10)] });
+        expect([r.gastado, r.ventas, r.sinFecha]).toEqual([0, 0, 2]);
+    });
+
+    it('marca como parecida a pagada la deuda con un pago posterior igual', () => {
+        const gastos = [{ id: 'g', monto: 50000, fecha: '2026-12-02', estado: 'pendiente', categoria: 'Materia Prima', proveedorId: 'p1' }];
+        expect(porPagar({ ...base, gastos, pagos: [pago('1', '2026-12-08', 50000)] })[0].pagadaEl).toBe('2026-12-08');
+        expect(porPagar({ ...base, gastos, pagos: [pago('1', '2026-12-01', 50000)] })[0].pagadaEl).toBeUndefined();
+    });
+});
+
 describe('cierreDelMes', () => {
     it('separa el mes en partes sin contar dos veces', () => {
         const r = cierreDelMes({
@@ -47,6 +71,6 @@ describe('cierreDelMes', () => {
             pagos: [pago('1', '2026-12-07', 100000)],
             hastaDia: 15,
         });
-        expect(r).toEqual({ ventas: 1000000, diasConVenta: 1, nomina: 200000, fijos: 300000, proveedores: 100000, otros: 10000, gastado: 610000, resultado: 390000, casa: 40000 });
+        expect(r).toEqual({ ventas: 1000000, diasConVenta: 1, nomina: 200000, fijos: 300000, proveedores: 100000, otros: 10000, gastado: 610000, resultado: 390000, casa: 40000, sinFecha: 0 });
     });
 });

@@ -21,9 +21,23 @@ export interface PorPagar {
     /** Solo en los fijos: con qué se marca como pagado. */
     compromisoId?: string;
     ciclo?: string;
+    /** Deuda con un pago posterior igual: no se suma, se avisa. */
+    pagadaEl?: string;
 }
 
-const aDia = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
+// Una fecha mal escrita (viene de fotos de facturas) da '' en vez de tumbar la pantalla.
+const aDia = (n: number) => (Number.isFinite(n) ? new Date(n * 86400000).toISOString().slice(0, 10) : '');
+const categoriaDe = (c: string) => normalizarCategoriaGasto(c as never) as string;
+const APARTE = ['Nómina', 'Arriendo', 'Servicios', 'Familia'];
+
+/** ¿Este gasto es el pago de este fijo? Por nombre (palabra completa) o mismo valor en la misma categoría. */
+function pagaElFijo(g: GastoMin, c: CompromisoFijo): boolean {
+    const nombre = plano(c.nombre || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (nombre && new RegExp(`(^|[^a-z0-9])${nombre}($|[^a-z0-9])`).test(plano(g.descripcion || ''))) return true;
+    const cat = categoriaDe(c.categoria);
+    return Number(g.monto) === Number(c.monto) && categoriaDe(g.categoria) === cat
+        && (cat === 'Arriendo' || cat === 'Servicios' || !g.proveedorId);
+}
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const DIAS_ADELANTE = 15;
 
@@ -40,12 +54,20 @@ export function porPagar(p: {
     const nombreProveedor = (id?: string) => p.proveedores.find((x) => x.id === id)?.nombre;
 
     // 1. Lo anotado como pendiente (compras a crédito). No se sabe el plazo: la fecha es desde cuándo se debe.
+    // Pagar desde Gastos crea otro registro y deja el pendiente: ese pago se reconoce por proveedor y valor.
+    const usados = new Set<string>();
     const deudas: PorPagar[] = p.gastos
         .filter((g) => g.estado === 'pendiente' && Number(g.monto) > 0)
-        .map((g) => ({
-            id: g.id, tipo: 'deuda', monto: Number(g.monto), fecha: aDia(dia(g.fecha)),
-            nombre: nombreProveedor(g.proveedorId) || g.descripcion || 'Sin nombre',
-        }));
+        .map((g) => {
+            const pago = p.pagos.find((x) => !usados.has(x.id) && !!g.proveedorId && x.proveedorId === g.proveedorId
+                && Math.abs(x.monto - Number(g.monto)) < 1 && dia(x.fecha) >= dia(g.fecha));
+            if (pago) usados.add(pago.id);
+            return {
+                id: g.id, tipo: 'deuda', monto: Number(g.monto), fecha: aDia(dia(g.fecha)),
+                nombre: nombreProveedor(g.proveedorId) || g.descripcion || 'Sin nombre',
+                pagadaEl: pago ? aDia(dia(pago.fecha)) : undefined,
+            };
+        });
 
     // 2. Arriendo, servicios y cuotas: este mes (vencidos incluidos) y el que viene.
     const fijos: PorPagar[] = [];
@@ -60,8 +82,7 @@ export function porPagar(p: {
                 const ciclo = claveCicloCompromiso(c, cuando, d);
                 if (dia(fecha) > fin || pagados.has(ciclo)) continue;
                 const anotado = p.gastos.some((g) => estaPagado(g)
-                    && Math.abs(dia(g.fecha) - dia(fecha)) <= 7
-                    && (Number(g.monto) === Number(c.monto) || plano(g.descripcion || '').includes(plano(c.nombre))));
+                    && Math.abs(dia(g.fecha) - dia(fecha)) <= 7 && pagaElFijo(g, c));
                 if (!anotado) fijos.push({ id: `${c.id}-${ciclo}`, tipo: 'fijo', nombre: c.nombre, monto: Number(c.monto) || 0, fecha, compromisoId: c.id, ciclo });
             }
         }
@@ -87,7 +108,7 @@ export function porPagar(p: {
         costumbre.push({ id: prov.id, tipo: 'costumbre', nombre: prov.nombre, monto: promedio, fecha: aDia(Math.max(toca, hoy)) });
     }
 
-    return [...deudas, ...fijos, ...costumbre].sort((a, b) => dia(a.fecha) - dia(b.fecha));
+    return [...deudas, ...fijos, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 export interface ResumenMes {
@@ -100,6 +121,8 @@ export interface ResumenMes {
     gastado: number;
     resultado: number;
     casa: number;
+    /** Registros con la fecha mal escrita: no entran en ningún mes. */
+    sinFecha: number;
 }
 
 /** El mes AAAA-MM, solo con lo anotado; `hastaDia` sirve para comparar un mes a medias con los mismos días. */
@@ -118,13 +141,15 @@ export function cierreDelMes(p: {
     const delMes = [...p.ventas].filter(([d]) => enMes(aDia(d)));
     const suma = (l: { monto: number }[]) => Math.round(l.reduce((s, x) => s + (Number(x.monto) || 0), 0));
     const gastos = p.gastos.filter((g) => estaPagado(g) && g.fecha && enMes(g.fecha) && g.categoria !== 'Venta');
-    const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(normalizarCategoriaGasto(g.categoria as never))));
-    const aparte = ['Nómina', 'Arriendo', 'Servicios', 'Familia'];
+    const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(categoriaDe(g.categoria))));
+    // Un gasto viejo («nomina») con proveedor ya cuenta arriba: aquí no se repite.
+    const apartados = new Set(p.gastos.filter((g) => APARTE.includes(categoriaDe(g.categoria))).map((g) => g.id));
+    const sinFecha = [...p.gastos.filter(estaPagado), ...p.pagos].filter((x) => !Number.isFinite(dia(x.fecha))).length;
     const ventas = Math.round(delMes.reduce((s, [, v]) => s + v, 0));
     const nomina = de('Nómina');
     const fijos = de('Arriendo', 'Servicios');
-    const proveedores = suma(p.pagos.filter((x) => enMes(x.fecha)));
-    const otros = suma(gastos.filter((g) => !g.proveedorId && !aparte.includes(normalizarCategoriaGasto(g.categoria as never))));
+    const proveedores = suma(p.pagos.filter((x) => !apartados.has(x.id) && enMes(x.fecha)));
+    const otros = suma(gastos.filter((g) => !g.proveedorId && !APARTE.includes(categoriaDe(g.categoria))));
     const gastado = nomina + fijos + proveedores + otros;
-    return { ventas, diasConVenta: delMes.length, nomina, fijos, proveedores, otros, gastado, resultado: ventas - gastado, casa: de('Familia') };
+    return { ventas, diasConVenta: delMes.length, nomina, fijos, proveedores, otros, gastado, resultado: ventas - gastado, casa: de('Familia'), sinFecha };
 }

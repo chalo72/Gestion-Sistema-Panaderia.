@@ -9,7 +9,7 @@ import { salidasSinAnotar, ventasPorDia } from '@/lib/utilidad';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Gasto, Trabajador } from '@/types';
 
-const corta = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+const corta = (f: string) => !f ? '(sin fecha)' : new Date(`${f}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 const mesAnterior = (mes: string) => {
     const [a, m] = mes.split('-').map(Number);
     return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
@@ -48,7 +48,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     const pagos = pagosDeProveedores(datos.gastos, datos.recepciones);
     const lista = porPagar({ ...datos, pagos, compromisos: getCompromisos(), hoy });
     const nomina = leerCapital().nomina ?? nominaQuincena(datos.trabajadores);
-    const semana = lista.filter((x) => x.tipo === 'deuda' || dia(x.fecha) <= dia(hoy) + 7);
+    const semana = lista.filter((x) => !x.pagadaEl && (x.tipo === 'deuda' || dia(x.fecha) <= dia(hoy) + 7));
     const totalSemana = semana.reduce((s, x) => s + x.monto, 0);
 
     const ventas = ventasPorDia(datos.cajas, getVentasDiarias());
@@ -66,7 +66,8 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         setMarcados((n) => n + 1);
     };
     const detalle = (x: PorPagar) =>
-        x.tipo === 'deuda' ? `Se debe desde el ${corta(x.fecha)}`
+        x.pagadaEl ? `Parece pagada el ${corta(x.pagadaEl)}: no se suma. Cámbiale la forma de pago en Recibir.`
+            : x.tipo === 'deuda' ? `Se debe desde el ${corta(x.fecha)}`
             : x.tipo === 'costumbre' ? `Suele cobrar hacia el ${corta(x.fecha)} (promedio)`
                 : dia(x.fecha) < dia(hoy) ? `Venció el ${corta(x.fecha)}` : `El ${corta(x.fecha)}`;
 
@@ -129,6 +130,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                             {!m.nomina && ', no hay nómina anotada'}{!m.fijos && ', no hay arriendo ni servicios anotados'}.
                         </p>
                     )}
+                    {m.sinFecha > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Hay {m.sinFecha} {m.sinFecha === 1 ? 'registro' : 'registros'} con la fecha mal escrita: no entran en la cuenta.</p>}
                     {sinAnotar > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">En los últimos 14 días salieron {formatCurrency(sinAnotar)} de las cajas sin anotar en qué.</p>}
                     <Button variant="outline" onClick={() => setVerMes(!verMes)} className="w-full h-11 rounded-xl font-black">
                         {verMes ? 'Cerrar' : 'Ver la cuenta'}
