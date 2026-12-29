@@ -3,7 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/lib/database';
 import { leerCapital, nominaQuincena, pagosDeProveedores, dia } from '@/lib/capital-funcionar';
-import { cierreDelMes, porPagar, DIAS_ADELANTE, type PorPagar } from '@/lib/cierre-mes';
+import { cierreDelMes, porPagar, quincenaAnterior, rangoQuincena, DIAS_ADELANTE, type PorPagar, type Quincena } from '@/lib/cierre-mes';
+import { GUARDAR_SUGERIDO, temporadaDe } from '@/lib/termometro';
+import { Input } from '@/components/ui/input';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
 import { enTemporadaBaja, leerPresupuestos } from '@/lib/presupuesto';
 import { salidasSinAnotar, ventasPorDia } from '@/lib/utilidad';
@@ -11,11 +13,8 @@ import { hoyLocal } from '@/lib/fecha-local';
 import type { Gasto, Trabajador } from '@/types';
 
 const corta = (f: string) => !f ? '(sin fecha)' : new Date(`${f}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
-const mesAnterior = (mes: string) => {
-    const [a, m] = mes.split('-').map(Number);
-    return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
-};
-const nombreMes = (mes: string) => new Date(`${mes}-15T12:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+
+const CLAVE_PCT = 'dp_guardar_pct';
 
 export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; formatCurrency: (v: number) => string }) {
     const [datos, setDatos] = useState({
@@ -27,6 +26,10 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     const [verPagar, setVerPagar] = useState(false);
     const [verMes, setVerMes] = useState(false);
     const [mes, setMes] = useState(() => hoyLocal().slice(0, 7));
+    const [q, setQ] = useState<Quincena>(() => (Number(hoyLocal().slice(8)) <= 15 ? 1 : 2));
+    const [pcts, setPcts] = useState<Record<string, number>>(() => {
+        try { return { ...GUARDAR_SUGERIDO, ...JSON.parse(localStorage.getItem(CLAVE_PCT) || '{}') }; } catch { return { ...GUARDAR_SUGERIDO }; }
+    });
 
     const cargar = useCallback(() => {
         Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores(), db.getAllTrabajadores(), db.getAllSesionesCaja()])
@@ -54,10 +57,48 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
 
     const ventas = ventasPorDia(datos.cajas, getVentasDiarias());
     const actual = mes === hoy.slice(0, 7);
-    const m = cierreDelMes({ mes, ventas, gastos: datos.gastos, pagos });
-    // Un mes a medias se compara con los mismos días del anterior.
-    const antes = cierreDelMes({ mes: mesAnterior(mes), ventas, gastos: datos.gastos, pagos, hastaDia: actual ? Number(hoy.slice(8)) : undefined });
-    const diasDelMes = actual ? Number(hoy.slice(8)) : new Date(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0).getDate();
+    const rango = rangoQuincena(mes, q);
+    const diaHoy = Number(hoy.slice(8));
+    const porVenir = actual && diaHoy < rango.desde;
+    const enCurso = actual && !porVenir && diaHoy <= rango.hasta;
+    const transcurridos = porVenir ? 0 : (enCurso ? diaHoy : rango.hasta) - rango.desde + 1;
+    const m = cierreDelMes({ mes, ventas, gastos: datos.gastos, pagos, desdeDia: rango.desde, hastaDia: rango.hasta });
+    // Una quincena a medias se compara con los mismos días de la anterior.
+    const prev = quincenaAnterior(mes, q);
+    const rangoPrev = rangoQuincena(prev.mes, prev.q);
+    const antes = cierreDelMes({
+        mes: prev.mes, ventas, gastos: datos.gastos, pagos,
+        desdeDia: rangoPrev.desde, hastaDia: enCurso ? rangoPrev.desde + transcurridos - 1 : rangoPrev.hasta,
+    });
+    // Arriendo, servicios y cuotas caen en la quincena de su fecha de pago.
+    const vencenAqui = (compromisos: ReturnType<typeof getCompromisos>) => actual
+        ? porPagar({ ...datos, pagos, compromisos, hoy, dias: 31 })
+            .filter((x) => x.tipo === 'fijo' && x.fecha.startsWith(mes) && Number(x.fecha.slice(8)) >= rango.desde && Number(x.fecha.slice(8)) <= rango.hasta)
+        : [];
+    const faltaPagar = vencenAqui(getCompromisos());
+    // Marcado «Ya lo pagué» pero sin el gasto: la plata salió y la cuenta no la ve.
+    const sinGasto = vencenAqui(getCompromisos().map((c) => ({ ...c, ciclosPagados: [] })))
+        .filter((x) => !faltaPagar.some((f) => f.id === x.id));
+    const totalFalta = faltaPagar.reduce((s, x) => s + x.monto, 0);
+    const vencidos = faltaPagar.filter((x) => dia(x.fecha) < dia(hoy));
+    const sinFijos = !cierreDelMes({ mes, ventas, gastos: datos.gastos, pagos }).fijos && !faltaPagar.length;
+    const falta = [
+        m.diasConVenta < transcurridos - 2 && `ventas (hay ${m.diasConVenta} de ${transcurridos} días)`,
+        !m.nomina && 'nómina',
+        sinFijos && 'arriendo y servicios',
+        vencidos.length > 0 && vencidos.map((x) => x.nombre).join(', '),
+        sinGasto.length > 0 && `en Gastos el pago de ${sinGasto.map((x) => x.nombre).join(', ')}`,
+        !m.proveedores && 'pagos a proveedores',
+    ].filter(Boolean);
+    const libre = m.resultado - m.casa;
+    const temporada = temporadaDe(`${mes}-${String(rango.desde).padStart(2, '0')}`);
+    const pct = pcts[temporada];
+    const guardar = !enCurso && !porVenir && !falta.length && libre > 0 ? Math.round((libre * pct) / 100) : 0;
+    const cambiarPct = (texto: string) => {
+        const nuevo = { ...pcts, [temporada]: Math.min(100, Math.max(0, Number(texto.replace(/\D/g, '')) || 0)) };
+        setPcts(nuevo);
+        localStorage.setItem(CLAVE_PCT, JSON.stringify(nuevo));
+    };
     const sinAnotar = actual ? salidasSinAnotar(datos.cajas, hoy) : 0;
 
     const marcar = (x: PorPagar) => {
@@ -120,36 +161,64 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
             <Card className="rounded-3xl">
                 <CardContent className="p-5 space-y-3">
                     <div>
-                        <h3 className="font-black text-slate-900 dark:text-white">Cierre del mes</h3>
-                        <p className="text-xs text-slate-500">Solo lo que está anotado{actual ? ', comparado con los mismos días del mes anterior' : ''}.</p>
+                        <h3 className="font-black text-slate-900 dark:text-white">Cierre de quincena</h3>
+                        <p className="text-xs text-slate-500">
+                            Solo lo que está anotado{enCurso ? '. Va a medias: se compara con los mismos días de la anterior' : ', comparado con la quincena anterior'}.
+                        </p>
                     </div>
-                    <input type="month" aria-label="Mes" value={mes} max={hoy.slice(0, 7)} onChange={(e) => e.target.value && setMes(e.target.value)}
-                        className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent px-3 text-sm font-bold" />
-                    {(() => {
-                        const falta = [
-                            m.diasConVenta < diasDelMes - 3 && `ventas (hay ${m.diasConVenta} de ${diasDelMes} días)`,
-                            !m.nomina && 'nómina',
-                            !m.fijos && 'arriendo y servicios',
-                            !m.proveedores && 'pagos a proveedores',
-                        ].filter(Boolean);
-                        // Incompleto: ni verde ni «quedó», para que no se lea como ganancia.
-                        const color = falta.length ? 'text-slate-500' : m.resultado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
-                        return (
-                            <>
-                                <p className="text-xs font-bold text-slate-500">
-                                    {falta.length ? `Ventas menos lo anotado en ${nombreMes(mes)}: no es tu ganancia` : `${m.resultado >= 0 ? 'Quedó' : 'Faltó'} en ${nombreMes(mes)}`}
-                                </p>
-                                <p className={`text-2xl font-black ${color}`}>{formatCurrency(falta.length ? m.resultado : Math.abs(m.resultado))}</p>
-                                {falta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Falta anotar: {falta.join(', ')}.</p>}
-                            </>
-                        );
-                    })()}
+                    <div className="flex flex-wrap gap-2">
+                        <input type="month" aria-label="Mes" value={mes} max={hoy.slice(0, 7)} onChange={(e) => e.target.value && setMes(e.target.value)}
+                            className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent px-3 text-sm font-bold" />
+                        {([1, 2] as const).map((n) => (
+                            <Button key={n} variant={q === n ? 'default' : 'outline'} aria-pressed={q === n} onClick={() => setQ(n)} className="h-10 rounded-xl font-black">
+                                {n === 1 ? '1 al 15' : `16 al ${rangoQuincena(mes, 2).hasta}`}
+                            </Button>
+                        ))}
+                    </div>
+                    {porVenir ? (
+                        <p className="text-sm font-bold">Esta quincena todavía no empieza.</p>
+                    ) : (
+                        <div>
+                            <p className="text-xs font-bold text-slate-500">
+                                {falta.length ? 'Ventas menos lo anotado: no es tu ganancia' : m.resultado >= 0 ? (enCurso ? 'Va quedando' : 'Quedó') : (enCurso ? 'Va faltando' : 'Faltó')}
+                            </p>
+                            <p className={`text-2xl font-black ${falta.length ? 'text-slate-500' : m.resultado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                {formatCurrency(falta.length ? m.resultado : Math.abs(m.resultado))}
+                            </p>
+                            {falta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Falta anotar: {falta.join(', ')}.</p>}
+                        </div>
+                    )}
+                    {faltaPagar.length > 0 && (
+                        <div className="rounded-xl bg-amber-50 dark:bg-amber-950 p-3 text-slate-900 dark:text-white">
+                            <p className="text-sm font-black">Falta pagar en esta quincena: {formatCurrency(totalFalta)}</p>
+                            {faltaPagar.map((x) => (
+                                <div key={x.id} className="flex justify-between items-center gap-2 text-sm py-1">
+                                    <span className="min-w-0">{x.nombre} · {dia(x.fecha) < dia(hoy) ? 'venció' : 'el'} {corta(x.fecha)}</span>
+                                    <span className="font-black shrink-0">{formatCurrency(x.monto)}</span>
+                                </div>
+                            ))}
+                            <p className="text-xs">Cuando lo pagues, anótalo en Gastos.</p>
+                            {!porVenir && <p className="text-xs">Si ya estuviera pagado, quedaría {formatCurrency(m.resultado - totalFalta)}.</p>}
+                        </div>
+                    )}
+                    {!porVenir && (enCurso ? (
+                        <p className="text-xs text-slate-500">Cuánto guardar sale al cerrar la quincena. Mira la anterior.</p>
+                    ) : guardar > 0 || (!falta.length && libre > 0) ? (
+                        <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 space-y-1 text-slate-900 dark:text-white">
+                            <label className="flex items-center justify-between gap-2 text-sm font-bold">
+                                Guardar de cada 100
+                                <Input className="w-20 h-9 rounded-xl text-right font-black" inputMode="numeric" value={pct || ''} onChange={(e) => cambiarPct(e.target.value)} />
+                            </label>
+                            <div className="flex justify-between gap-2 font-black"><span>Guarda</span><span className="text-emerald-700 dark:text-emerald-400">{formatCurrency(guardar)}</span></div>
+                            <p className="text-xs">{temporada === 'alta' ? 'Temporada alta: se guarda más.' : 'Temporada media o baja.'} La app no mueve plata.</p>
+                        </div>
+                    ) : null)}
                     {m.sinFecha > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Hay {m.sinFecha} {m.sinFecha === 1 ? 'registro' : 'registros'} con la fecha mal escrita: no entran en la cuenta.</p>}
                     {sinAnotar > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">En los últimos 14 días salieron {formatCurrency(sinAnotar)} de las cajas sin anotar en qué.</p>}
                     <Button variant="outline" onClick={() => setVerMes(!verMes)} className="w-full h-11 rounded-xl font-black">
                         {verMes ? 'Cerrar' : 'Ver la cuenta'}
                     </Button>
-                    {verMes && (
+                    {verMes && !porVenir && (
                         <div>
                             {fila('Vendí', m.ventas, antes.ventas, true)}
                             {fila('Nómina', m.nomina, antes.nomina)}
