@@ -22,7 +22,7 @@ export function AvisoRegistroPendiente({ onViewCaja }: { onViewCaja?: () => void
                 .catch(() => {});
         };
         cargar();
-        const eventos = ['nexus-realtime-change', 'dp_ventas_diarias_changed'];
+        const eventos = ['nexus-realtime-change', 'dp_ventas_diarias_changed', 'dp_sesiones_caja_changed'];
         eventos.forEach((e) => window.addEventListener(e, cargar));
         return () => eventos.forEach((e) => window.removeEventListener(e, cargar));
     }, [sinAbrir]);

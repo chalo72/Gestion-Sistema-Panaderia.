@@ -3,7 +3,8 @@ import { registroPendiente } from './registro-pendiente';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 
-const caja = (d: number, turno: string, estado = 'cerrada') => ({ estado, turno, fechaApertura: `2026-12-${String(d).padStart(2, '0')}T12:00:00`, cajaNombre: 'Principal' });
+const caja = (d: number, turno: string, estado = 'cerrada', hora = turno === 'Mañana' ? 7 : 15, totalVentas = 100000) =>
+    ({ estado, turno, fechaApertura: `2026-12-${String(d).padStart(2, '0')}T${String(hora).padStart(2, '0')}:00:00`, cajaNombre: 'Principal', totalVentas });
 const completos = (dias: number[]) => dias.flatMap((d) => [caja(d, 'Mañana'), caja(d, 'Tarde')]);
 const ver = (cajas: ReturnType<typeof caja>[], sinAbrir: string[] = []) =>
     registroPendiente(cajas, [], '2026-12-20', sinAbrir, new Date('2026-12-20T12:00:00').getTime()).map((p) => `${p.fecha.slice(8)} ${p.tipo}`);
@@ -29,6 +30,16 @@ describe('registro pendiente', () => {
 
     it('avisa la caja que quedó abierta y no la cuenta además como día perdido', () => {
         expect(ver([...completos([13, 14, 15, 16, 17, 18]), caja(19, 'Mañana', 'abierta')])).toEqual(['19 abierta']);
+    });
+
+    it('una caja cerrada en $0 no cuenta como venta', () => {
+        const cero = [caja(19, 'Mañana', 'cerrada', 7, 0), caja(19, 'Tarde', 'cerrada', 15, 0)];
+        expect(ver([...completos([13, 14, 15, 16, 17, 18]), ...cero])).toEqual(['19 dia']);
+    });
+
+    it('decide el turno por la hora si la etiqueta «Mañana» quedó heredada', () => {
+        const heredada = [caja(19, 'Mañana'), caja(19, 'Mañana', 'cerrada', 18)];
+        expect(ver([...completos([13, 14, 15, 16, 17, 18]), ...heredada])).toEqual([]);
     });
 
     it('si de costumbre hay un solo turno, no pide el otro', () => {
