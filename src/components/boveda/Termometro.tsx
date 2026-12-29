@@ -54,10 +54,9 @@ export function Termometro({ gastos, pagos, proveedores, debe, faltan, formatCur
     const confiable = juicio !== 'faltan-dias' && juicio !== 'faltan-gastos';
     const [estado, color] = VEREDICTO[juicio];
     // Las últimas 8 quincenas, de la de hoy hacia atrás.
-    let cual: { mes: string; q: Quincena } = { mes: hoy.slice(0, 7), q: Number(hoy.slice(8)) <= 15 ? 1 : 2 };
-    const quincenas = Array.from({ length: 8 }, (_, i) => {
-        const { mes, q } = cual;
-        cual = quincenaAnterior(mes, q);
+    const cuales: { mes: string; q: Quincena }[] = [{ mes: hoy.slice(0, 7), q: Number(hoy.slice(8)) <= 15 ? 1 : 2 }];
+    while (cuales.length < 8) cuales.push(quincenaAnterior(cuales[cuales.length - 1].mes, cuales[cuales.length - 1].q));
+    const quincenas = cuales.map(({ mes, q }, i) => {
         const r = rangoQuincena(mes, q);
         return {
             id: `${mes}-${q}`, mes, ...r, enCurso: i === 0,

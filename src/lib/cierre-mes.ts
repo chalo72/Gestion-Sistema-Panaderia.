@@ -137,6 +137,24 @@ export function porPagar(p: {
     return [...deudas, ...fijos, ...planeado, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
+/**
+ * Arriendo, servicios y cuotas que vencen en una quincena (también de meses pasados).
+ * `falta`: sin pagar. `enOtra`: pagado fuera de la quincena o marcado sin anotar el gasto.
+ */
+export function fijosDeQuincena(p: Parameters<typeof porPagar>[0] & { mes: string; desde: number; hasta: number }) {
+    const vencen = (gastos: GastoMin[], compromisos: CompromisoFijo[]) =>
+        porPagar({ ...p, gastos, compromisos, hoy: `${p.mes}-01`, dias: 31, presupuestos: [] })
+            .filter((x) => x.tipo === 'fijo' && x.fecha.startsWith(p.mes) && Number(x.fecha.slice(8)) >= p.desde && Number(x.fecha.slice(8)) <= p.hasta);
+    const aqui = p.gastos.filter((g) => {
+        const f = aDia(dia(g.fecha));
+        return f.startsWith(p.mes) && Number(f.slice(8)) >= p.desde && Number(f.slice(8)) <= p.hasta;
+    });
+    const falta = vencen(p.gastos, p.compromisos);
+    const enOtra = vencen(aqui, p.compromisos.map((c) => ({ ...c, ciclosPagados: [] })))
+        .filter((x) => !falta.some((f) => f.id === x.id));
+    return { falta, enOtra };
+}
+
 export interface ResumenMes {
     ventas: number;
     diasConVenta: number;

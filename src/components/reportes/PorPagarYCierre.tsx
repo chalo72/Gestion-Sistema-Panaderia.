@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/lib/database';
 import { leerCapital, nominaQuincena, pagosDeProveedores, dia } from '@/lib/capital-funcionar';
-import { cierreDelMes, porPagar, quincenaAnterior, rangoQuincena, DIAS_ADELANTE, type PorPagar, type Quincena } from '@/lib/cierre-mes';
+import { cierreDelMes, fijosDeQuincena, porPagar, quincenaAnterior, rangoQuincena, DIAS_ADELANTE, type PorPagar, type Quincena } from '@/lib/cierre-mes';
 import { GUARDAR_SUGERIDO, temporadaDe } from '@/lib/termometro';
 import { Input } from '@/components/ui/input';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
@@ -68,29 +68,25 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     const rangoPrev = rangoQuincena(prev.mes, prev.q);
     const antes = cierreDelMes({
         mes: prev.mes, ventas, gastos: datos.gastos, pagos,
-        desdeDia: rangoPrev.desde, hastaDia: enCurso ? rangoPrev.desde + transcurridos - 1 : rangoPrev.hasta,
+        desdeDia: rangoPrev.desde, hastaDia: enCurso ? Math.min(rangoPrev.desde + transcurridos - 1, rangoPrev.hasta) : rangoPrev.hasta,
     });
     // Arriendo, servicios y cuotas caen en la quincena de su fecha de pago.
-    const vencenAqui = (compromisos: ReturnType<typeof getCompromisos>) => actual
-        ? porPagar({ ...datos, pagos, compromisos, hoy, dias: 31 })
-            .filter((x) => x.tipo === 'fijo' && x.fecha.startsWith(mes) && Number(x.fecha.slice(8)) >= rango.desde && Number(x.fecha.slice(8)) <= rango.hasta)
-        : [];
-    const faltaPagar = vencenAqui(getCompromisos());
-    // Marcado «Ya lo pagué» pero sin el gasto: la plata salió y la cuenta no la ve.
-    const sinGasto = vencenAqui(getCompromisos().map((c) => ({ ...c, ciclosPagados: [] })))
-        .filter((x) => !faltaPagar.some((f) => f.id === x.id));
+    const { falta: faltaPagar, enOtra } = fijosDeQuincena({
+        ...datos, pagos, compromisos: getCompromisos(), hoy, mes, desde: rango.desde, hasta: rango.hasta,
+    });
+    const totalEnOtra = enOtra.reduce((s, x) => s + x.monto, 0);
     const totalFalta = faltaPagar.reduce((s, x) => s + x.monto, 0);
     const vencidos = faltaPagar.filter((x) => dia(x.fecha) < dia(hoy));
-    const sinFijos = !cierreDelMes({ mes, ventas, gastos: datos.gastos, pagos }).fijos && !faltaPagar.length;
+    const sinFijos = !cierreDelMes({ mes, ventas, gastos: datos.gastos, pagos }).fijos && !faltaPagar.length && !enOtra.length;
     const falta = [
         m.diasConVenta < transcurridos - 2 && `ventas (hay ${m.diasConVenta} de ${transcurridos} días)`,
         !m.nomina && 'nómina',
         sinFijos && 'arriendo y servicios',
         vencidos.length > 0 && vencidos.map((x) => x.nombre).join(', '),
-        sinGasto.length > 0 && `en Gastos el pago de ${sinGasto.map((x) => x.nombre).join(', ')}`,
         !m.proveedores && 'pagos a proveedores',
     ].filter(Boolean);
-    const libre = m.resultado - m.casa;
+    // Lo que vencía aquí y no salió de esta cuenta tampoco se puede guardar.
+    const libre = m.resultado - m.casa - totalEnOtra;
     const temporada = temporadaDe(`${mes}-${String(rango.desde).padStart(2, '0')}`);
     const pct = pcts[temporada];
     const guardar = !enCurso && !porVenir && !falta.length && libre > 0 ? Math.round((libre * pct) / 100) : 0;
@@ -99,7 +95,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
         setPcts(nuevo);
         localStorage.setItem(CLAVE_PCT, JSON.stringify(nuevo));
     };
-    const sinAnotar = actual ? salidasSinAnotar(datos.cajas, hoy) : 0;
+    const sinAnotar = salidasSinAnotar(datos.cajas, hoy);
 
     const marcar = (x: PorPagar) => {
         const c = getCompromisos().find((k) => k.id === x.compromisoId);
@@ -200,6 +196,11 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                             <p className="text-xs">Cuando lo pagues, anótalo en Gastos.</p>
                             {!porVenir && <p className="text-xs">Si ya estuviera pagado, quedaría {formatCurrency(m.resultado - totalFalta)}.</p>}
                         </div>
+                    )}
+                    {enOtra.length > 0 && !porVenir && (
+                        <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                            {enOtra.map((x) => x.nombre).join(', ')} vencía en esta quincena y su pago no está anotado en ella: se descuentan {formatCurrency(totalEnOtra)} de lo que guardas.
+                        </p>
                     )}
                     {!porVenir && (enCurso ? (
                         <p className="text-xs text-slate-500">Cuánto guardar sale al cerrar la quincena. Mira la anterior.</p>
