@@ -20,7 +20,7 @@ import { DetalleCuentaCliente } from '@/components/consumo/DetalleCuentaCliente'
 import { achicarFoto } from '@/lib/achicar-foto';
 import { OrigenCredito, HistorialCredito } from '@/components/nomina/HistorialCredito';
 import { CobrarModal } from '@/components/consumo/CobrarModal';
-import { dividirPorPago, pagoCliente, pagoTrabajador, pagoVarios, ultimosPagosCliente } from '@/lib/cobro-consumo';
+import { dividirPorPago, pagoCliente, pagoTrabajador, pagoVarios, saldoTrasEditar, ultimosPagosCliente } from '@/lib/cobro-consumo';
 import type { MetodoPago } from '@/types';
 
 const PREFIJO_CLIENTE = 'cli:';
@@ -237,8 +237,7 @@ export default function FiadosEmpleados({
     await onUpdateCredito(c.id, { 
       tipo: editTipo, 
       descripcion: editDesc, 
-      monto: m, 
-      saldo: c.estado === 'activo' ? m : 0 
+      ...saldoTrasEditar(c, m),
     });
     toast.success("Actualizado");
     setEditandoCreditoId(null);
