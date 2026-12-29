@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { CreditoCliente, CreditoTrabajador } from '@/types';
-import { montoCobrable, pagoCliente, pagoTrabajador, ultimosPagosCliente } from './cobro-consumo';
+import { montoCobrable, pagoCliente, pagoTrabajador, ultimosPagosCliente, dividirPorPago, pagoVarios } from './cobro-consumo';
 
 const ahora = new Date('2026-12-12T15:00:00Z');
 
@@ -75,5 +75,21 @@ describe('pago de cliente de confianza (Jairo)', () => {
   it('los pagos quedan para mostrarse, aunque el crédito ya esté pagado', () => {
     const pagado = cli('p', 0, '2026-12-01', { estado: 'pagado', pagos: [{ id: 'a', creditoId: 'p', monto: 20000, fecha: '2026-12-11T10:00:00Z', metodoPago: 'efectivo' }] });
     expect(ultimosPagosCliente([pagado], 'jairo')).toHaveLength(1);
+  });
+});
+
+describe('pagado y sin pagar', () => {
+  const c = (id: string, monto: number, saldo: number, fecha: string, estado = 'activo') =>
+    ({ id, monto, saldo, fecha, estado, trabajadorId: 't', trabajadorNombre: 'Ana', descripcion: 'x' }) as never;
+
+  it('divide y totaliza contando los abonos como pagado', () => {
+    const d = dividirPorPago([c('a', 10000, 4000, '2026-12-01'), c('b', 5000, 0, '2026-12-02', 'pagado')]);
+    expect([d.sinPagar.length, d.pagados.length, d.totalSinPagar, d.totalPagado, d.total]).toEqual([1, 1, 4000, 11000, 15000]);
+  });
+
+  it('pagar todo deja cada registro en cero; un abono va al más viejo', () => {
+    const lista = [c('b', 5000, 5000, '2026-12-02'), c('a', 10000, 4000, '2026-12-01')];
+    expect(pagoVarios(lista, 9000, 'efectivo').map(x => x.cambios.saldo)).toEqual([0, 0]);
+    expect(pagoVarios(lista, 6000, 'nequi').map(x => x.cambios.saldo)).toEqual([0, 3000]);
   });
 });

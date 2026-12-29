@@ -4,7 +4,7 @@
 ## 2026-12-29 — Otro turno de una caja ya cerrada
 
 - «Ventas del día» pregunta si es otro turno o la misma plata. El turno extra se guarda con `aparte: true`: se suma encima del cierre y entra completo a la Bóveda una sola vez.
-- Pendiente: en Consumo (empleados) Gonzalo pidió división pagado / sin pagar, total y «pagar todo».
+- Consumo Empleados: la lista va dividida en Sin pagar / Pagado con totales y botón «Pagar todo» (hecho el mismo día).
 
 ## 2026-12-29 — Quincena arriba en Gestión de Control
 
