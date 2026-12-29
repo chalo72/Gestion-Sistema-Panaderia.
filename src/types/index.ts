@@ -1169,6 +1169,7 @@ export interface VentaDiaria {
   total: number;
   notas?: string;
   cajas?: Record<string, number>; // Caja Principal, Caja Helado, etc.
+  aparte?: boolean; // Otro turno de una caja que ya cerró: se suma encima del cierre
 }
 
 // ── Compromisos fijos del negocio ─────────────────────────────

@@ -292,7 +292,7 @@ export function PlanNegocio({ ventas, gastos, productos, trabajadores, formatCur
 
     let ventasManualesMes = 0;
     ventasDiarias.forEach(v => {
-      if (v.fecha >= inicioMes && v.fecha <= finMes && !fechasConPOS.has(v.fecha)) {
+      if (v.fecha >= inicioMes && v.fecha <= finMes && (v.aparte || !fechasConPOS.has(v.fecha))) {
         ventasManualesMes += v.total;
       }
     });

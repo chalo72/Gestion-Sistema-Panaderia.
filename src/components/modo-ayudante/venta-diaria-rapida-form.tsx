@@ -14,14 +14,17 @@
 import { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { getVentasDiarias, fechaLocalHoy } from '@/lib/finanzas-personales';
+import { getVentasDiarias, fechaLocalHoy, ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { leerAtrasado, olvidarAtrasado } from '@/lib/atrasado';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useReportesData, type ReportesProps } from '@/hooks/useReportesData';
 import { CAJAS_POS_DEFAULT, claveCaja } from '@/lib/boveda-pos-sync';
-import { sinCajasRepetidas } from '@/lib/atrasado';
+import { cajasCerradas, sinCajasRepetidas } from '@/lib/atrasado';
+import { db } from '@/lib/database';
+import { simularDigital } from '@/lib/digital-dia';
+import { diaDeLaCaja } from '@/lib/fecha-local';
 
 type Props = Pick<
     ReportesProps,
@@ -98,6 +101,59 @@ export function VentaDiariaRapidaForm(props: Props) {
         toast.info(`Pasando al ${siguiente}`);
     };
 
+    // Lo que ya cerraron las cajas de ese día: para preguntar en vez de adivinar.
+    const [sesiones, setSesiones] = useState<any[] | null>(null);
+    useEffect(() => {
+        const cargar = () => { db.getAllSesionesCaja().then(setSesiones).catch(() => {}); };
+        cargar();
+        window.addEventListener('dp_sesiones_caja_changed', cargar);
+        window.addEventListener('nexus-realtime-change', cargar);
+        return () => {
+            window.removeEventListener('dp_sesiones_caja_changed', cargar);
+            window.removeEventListener('nexus-realtime-change', cargar);
+        };
+    }, []);
+    const yaCerradas = cajasCerradas(sesiones || [], formVenta.fecha, { clave: claveCaja, dia: (c) => diaDeLaCaja(c as never), cuadre: (c) => ventaDesdeCuadre(c as never) });
+    const [repetidas, setRepetidas] = useState<string[] | null>(null);
+    useEffect(() => setRepetidas(null), [formVenta.fecha, formVenta.turno, (formVenta as any).cajas]);
+
+    const escritas = () => Object.entries((formVenta as any).cajas || {})
+        .filter(([k, v]) => k !== 'Gastos/Salidas' && Number(v) > 0).map(([k, v]) => [k, Number(v)] as const);
+
+    /** Última mirada antes de guardar: qué se anota y cuánto entra a la Bóveda. */
+    const confirmarResumen = (aparte: boolean) => {
+        const turno = formVenta.turno || 'Día Completo';
+        const propia = aparte ? '|aparte' : '';
+        const lineas = escritas().map(([k, v]) => {
+            const entra = simularDigital(`${formVenta.fecha}|${claveCaja(k)}${propia}`, 'arqueo', v, aparte ? turno : undefined);
+            return `• ${k}: ${fmtPesos(v)} (a la Bóveda ${fmtPesos(entra)})`;
+        });
+        return window.confirm(`${formVenta.fecha} · ${turno}\n${lineas.join('\n')}\nTotal: ${fmtPesos(totalDelFormulario(formVenta))}\n\n¿Guardar?`);
+    };
+
+    const guardarOtroTurno = () => {
+        const turno = formVenta.turno || 'Día Completo';
+        if (turno === 'Día Completo') { toast.error('Arriba elige el turno: Mañana o Tarde-Noche.', { duration: 6000 }); return; }
+        const nuevas = new Set(escritas().map(([k]) => claveCaja(k)));
+        if (cierresDelDia.some((v) => v.aparte && (v.turno || 'Día Completo') === turno && Object.entries(v.cajas || {}).some(([k, m]) => Number(m) > 0 && nuevas.has(claveCaja(k))))) {
+            toast.info(`El otro turno (${turno}) de esa caja ya está anotado. No se guardó otra vez.`, { duration: 6000 });
+            return;
+        }
+        if (!confirmarResumen(true)) return;
+        setRepetidas(null);
+        handleAddVentaDiaria({ aparte: true });
+    };
+
+    const quitarRepetidas = () => {
+        setFormVentaLibre((prev) => {
+            const copia = { ...(prev.cajas || {}) };
+            (repetidas || []).forEach((k) => delete copia[k]);
+            return { ...prev, cajas: copia, ...(repetidas?.includes('Principal') ? { totalEfectivo: '' } : {}) };
+        });
+        setRepetidas(null);
+        toast.info('Esas cajas no se guardan. Si el valor estaba mal, corrígelo en el cuadre de la caja.', { duration: 6000 });
+    };
+
     // Reemplazar un cierre existente: se pone su id y se guarda en el siguiente render
     // (así cuenta como EDICIÓN y no se suma dos veces a la Bóveda).
     const [reemplazarId, setReemplazarId] = useState<string | null>(null);
@@ -115,12 +171,15 @@ export function VentaDiariaRapidaForm(props: Props) {
             handleAddVentaDiaria(); // muestra su propio aviso de "ingresa un monto"
             return;
         }
-        const mismoTurno = cierresDelDia.find((v) => (v.turno || 'Día Completo') === turno);
+        if (!sesiones) { toast.info('Un momento: todavía estoy leyendo las cajas.'); return; }
+        const chocan = escritas().map(([k]) => k).filter((k) => yaCerradas.has(claveCaja(k)));
+        if (chocan.length) { setRepetidas(chocan); return; }
+        const mismoTurno = cierresDelDia.find((v) => !v.aparte && (v.turno || 'Día Completo') === turno);
         // Cajas que faltaban ese día: se agregan aparte (así llegan a la Bóveda), sin tocar lo anotado.
         const nuevas = Object.entries((formVenta as any).cajas || {}).filter(([k, v]) => k !== 'Gastos/Salidas' && Number(v) > 0).map(([k]) => k);
         const sonOtrasCajas = sinCajasRepetidas(nuevas, cierresDelDia.map((v) => v.cajas as Record<string, number> | undefined), claveCaja);
         if (mismoTurno && sonOtrasCajas) {
-            if (!window.confirm(`El ${formVenta.fecha} ya tiene ${fmtPesos(mismoTurno.total)} de otras cajas.\n\n¿Agregar ${nuevas.join(', ')} por ${fmtPesos(total)}?`)) return;
+            if (!confirmarResumen(false)) return;
             handleAddVentaDiaria();
             return;
         }
@@ -144,8 +203,7 @@ export function VentaDiariaRapidaForm(props: Props) {
             const lista = cierresDelDia.map((v) => `• ${v.turno || 'Día Completo'}: ${fmtPesos(v.total)}`).join('\n');
             const ok = window.confirm(
                 `El ${formVenta.fecha} ya tiene cierre:\n${lista}\n\n` +
-                `¿Agregar además este de "${turno}" por ${fmtPesos(total)}?\n` +
-                `Escribe solo lo de este turno. Si esa caja se cerró en la app, a la Bóveda puede entrar solo la diferencia.`
+                `¿Agregar además este de "${turno}" por ${fmtPesos(total)}?`
             );
             if (!ok) return;
         }
@@ -367,6 +425,22 @@ export function VentaDiariaRapidaForm(props: Props) {
                 onChange={(e) => setFormVenta((p) => ({ ...p, notas: e.target.value }))}
                 className="h-9 text-sm rounded-xl"
             />
+
+            {yaCerradas.size > 0 && (
+                <p className="rounded-xl bg-sky-50 dark:bg-sky-950 p-2 text-xs font-bold text-slate-900 dark:text-white">
+                    Ya cerradas ese día en Caja: {[...yaCerradas.values()].map((c) => `${c.nombre} ${fmtPesos(c.monto)}`).join(' · ')}
+                </p>
+            )}
+
+            {repetidas && (
+                <div role="alert" className="space-y-2 rounded-2xl border-2 border-amber-500 bg-amber-50 dark:bg-amber-950 p-3 text-slate-900 dark:text-white">
+                    <p className="text-sm font-black">{repetidas.join(', ')} ya cerró ese día. ¿Qué es lo que escribiste?</p>
+                    <Button onClick={guardarOtroTurno} className="w-full h-auto min-h-11 whitespace-normal rounded-xl font-black">Es otro turno: sumar completo</Button>
+                    <p className="text-xs">Solo si ese turno no se va a cerrar en Caja.</p>
+                    <Button variant="outline" onClick={quitarRepetidas} className="w-full h-auto min-h-11 whitespace-normal rounded-xl font-black">Es la misma plata: no guardar esas</Button>
+                    <Button variant="ghost" onClick={() => setRepetidas(null)} className="w-full h-10 rounded-xl font-bold">Cancelar</Button>
+                </div>
+            )}
 
             <Button
                 onClick={registrarSinRepetir}

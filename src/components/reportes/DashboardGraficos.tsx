@@ -63,7 +63,7 @@ export function DashboardGraficos({ gastos = [], ventasDiarias = [], ventasPOS =
             const dateStr = (v.fecha || '').slice(0, 10);
             if (!dateStr) return;
             // Si el día ya tiene ventas POS, no sumamos el cierre manual para evitar conteo doble
-            if (fechasConPOS.has(dateStr)) return;
+            if (!v.aparte && fechasConPOS.has(dateStr)) return;
             
             const key = rango === '12m' ? dateStr.slice(0, 7) : dateStr;
             if (map.has(key)) {

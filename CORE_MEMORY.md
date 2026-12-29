@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Otro turno de una caja ya cerrada
+
+- «Ventas del día» pregunta si es otro turno o la misma plata. El turno extra se guarda con `aparte: true`: se suma encima del cierre y entra completo a la Bóveda una sola vez.
+- Pendiente: en Consumo (empleados) Gonzalo pidió división pagado / sin pagar, total y «pagar todo».
+
 ## 2026-12-29 — Quincena arriba en Gestión de Control
 
 - La tarjeta «Quincena 1/2 de <mes>» va primero y lista los días sin venta anotada.

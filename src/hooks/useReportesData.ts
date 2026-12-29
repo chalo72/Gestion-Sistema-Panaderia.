@@ -275,7 +275,7 @@ export function useReportesData(props: ReportesProps) {
             }
         });
         ventasDiarias.forEach(v => {
-            if (v.fecha >= inicioStr && v.fecha <= finStr && !fechasConPOS.has(v.fecha)) {
+            if (v.fecha >= inicioStr && v.fecha <= finStr && (v.aparte || !fechasConPOS.has(v.fecha))) {
                 total += v.total;
             }
         });
@@ -652,7 +652,7 @@ export function useReportesData(props: ReportesProps) {
         // POS gana: si ese día ya hay tickets POS, el cierre manual no se suma otra vez
         ventasDiarias.forEach(v => {
             totalVentasManualesHistorico += v.total;
-            if (v.fecha >= inicioStr && v.fecha <= finStr && !fechasConPOS.has(v.fecha)) {
+            if (v.fecha >= inicioStr && v.fecha <= finStr && (v.aparte || !fechasConPOS.has(v.fecha))) {
                 ventasManuales += v.total;
                 if (v.fecha === hoyStr) {
                     ventasManualesDia += v.total;
@@ -660,7 +660,7 @@ export function useReportesData(props: ReportesProps) {
             }
         });
 
-        const ventasTotalDia = ventasPOSDia + (fechasConPOS.has(hoyStr) ? 0 : ventasManualesDia);
+        const ventasTotalDia = ventasPOSDia + ventasManualesDia;
 
         return {
             inicioStr,
@@ -918,7 +918,7 @@ export function useReportesData(props: ReportesProps) {
         setCompromisos(getCompromisos());
     };
 
-    const handleAddVentaDiaria = () => {
+    const handleAddVentaDiaria = (opciones?: { aparte?: boolean }) => {
         const ef = parseFloat(formVenta.totalEfectivo) || 0;
         const nq = parseFloat(formVenta.totalNequi) || 0;
         const tr = parseFloat(formVenta.totalTransferencia) || 0;
@@ -934,7 +934,10 @@ export function useReportesData(props: ReportesProps) {
         if (totalVal <= 0) { toast.error('Ingresa al menos un monto en cajas o métodos de pago'); return; }
         
         const esEdicion = Boolean(formVenta.id);
+        // Al editar se conserva la marca de «otro turno» que ya tenía.
+        const aparte = opciones?.aparte === true || !!(formVenta.id && getVentasDiarias().find((v) => v.id === formVenta.id)?.aparte);
         const nueva = addVentaDiaria({
+            aparte: aparte || undefined,
             id: formVenta.id || undefined,
             fecha: formVenta.fecha,
             turno: formVenta.turno,
@@ -957,6 +960,7 @@ export function useReportesData(props: ReportesProps) {
                     turno: formVenta.turno || 'Día Completo',
                     fecha: formVenta.fecha,
                     usuario: role || 'Admin',
+                    aparte,
                 });
             } catch (err) {
                 console.error('[handleAddVentaDiaria] Error al sincronizar con bóveda:', err);

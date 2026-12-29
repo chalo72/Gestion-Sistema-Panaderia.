@@ -19,6 +19,14 @@ const leer = (): Record<string, Dia> => {
     }
 };
 
+/** Cuánto entraría, sin anotar nada. */
+export function simularDigital(fecha: string, camino: 'cierre' | 'arqueo', monto: number, turno?: string): number {
+    const dia = leer()[fecha] || { cierre: 0, arqueo: 0, turnos: [] };
+    if (turno && dia.turnos.includes(turno)) return 0;
+    const despues = { ...dia, [camino]: dia[camino] + Math.max(0, monto) };
+    return Math.round((Math.max(despues.cierre, despues.arqueo) - Math.max(dia.cierre, dia.arqueo)) * 100) / 100;
+}
+
 /** Devuelve cuánto hay que depositar. Con `turno`, el mismo cierre no cuenta dos veces. */
 export function declararDigital(fecha: string, camino: 'cierre' | 'arqueo', monto: number, turno?: string): number {
     const dias = leer();
