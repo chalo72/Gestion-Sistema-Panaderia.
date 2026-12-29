@@ -16,7 +16,7 @@ const OTROS: { boton: string; categoria: GastoCategoria; ejemplo: string }[] = [
     { boton: 'Familia', categoria: 'Familia', ejemplo: '¿En qué? Ej: mercado de la casa' },
     { boton: 'Mejoras', categoria: 'Mantenimiento', ejemplo: 'Ej: abono mesas de madera' },
     { boton: 'Insumos sueltos', categoria: 'Materia Prima', ejemplo: 'Ej: limón' },
-    { boton: 'Rifa y otros', categoria: 'Otros', ejemplo: 'Ej: rifa' },
+    { boton: 'Otros', categoria: 'Otros', ejemplo: 'Ej: bolsas, transporte' },
 ];
 
 export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: number) => string; usuario: { id: string; nombre: string } }) {
