@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — «Anotar lo que salió» (pagos rápidos)
+
+- Arriba de Gestión de Control: chulito por proveedor y botones Familia / Mejoras / Insumos sueltos / Rifa; descuenta de la caja o solo anota. No mueve inventario.
+- La nube (Supabase) sigue apagada por facturas sin pagar.
+
 ## 2026-12-29 — Otro turno de una caja ya cerrada
 
 - «Ventas del día» pregunta si es otro turno o la misma plata. El turno extra se guarda con `aparte: true`: se suma encima del cierre y entra completo a la Bóveda una sola vez.

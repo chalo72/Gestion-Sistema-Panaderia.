@@ -27,6 +27,10 @@ export interface PagoDesdeCaja {
     prestaId?: string;
     usuarioId: string;
     usuarioNombre: string;
+    /** AAAA-MM-DD; si no, hoy. */
+    fecha?: string;
+    personaFamilia?: string;
+    metadata?: Record<string, unknown>;
 }
 
 export async function pagarDesdeCaja(p: PagoDesdeCaja): Promise<{ prestado: number }> {
@@ -52,7 +56,9 @@ export async function pagarDesdeCaja(p: PagoDesdeCaja): Promise<{ prestado: numb
         descripcion: concepto,
         monto,
         categoria: p.categoria,
-        fecha: hoyLocal(),
+        fecha: p.fecha || hoyLocal(),
+        personaFamilia: p.personaFamilia,
+        metadata: p.metadata && { ...p.metadata, ...(presta ? { prestado, prestaId: presta.id } : {}) },
         estado: 'pagado',
         metodoPago: caja.tipo === 'Banco' ? 'transferencia' : 'efectivo',
         proveedorId: p.proveedorId || undefined,
