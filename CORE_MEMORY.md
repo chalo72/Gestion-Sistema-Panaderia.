@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — «Por pagar» y «Cierre del mes» (Claude)
+- En Análisis Financiero (`PorPagarYCierre`, `src/lib/cierre-mes.ts`). El cierre usa solo lo anotado.
+- Se arregló letra blanca en «Modo alerta»: el body trae color claro; los contenedores propios deben fijar su color.
+
 ## 2026-12-28 — «Tengo» con detalle por caja (Claude)
 - Bóveda y Análisis muestran de qué cajas sale «Tengo». Se quitó «Llegó y pagué»: repetía el botón «Pagar».
 
