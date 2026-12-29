@@ -125,14 +125,25 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
                     </div>
                     <input type="month" aria-label="Mes" value={mes} max={hoy.slice(0, 7)} onChange={(e) => e.target.value && setMes(e.target.value)}
                         className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent px-3 text-sm font-bold" />
-                    <p className="text-xs font-bold text-slate-500">{m.resultado >= 0 ? 'Quedó' : 'Faltó'} en {nombreMes(mes)}</p>
-                    <p className={`text-2xl font-black ${m.resultado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatCurrency(Math.abs(m.resultado))}</p>
-                    {(m.diasConVenta < diasDelMes - 3 || !m.nomina || !m.fijos) && (
-                        <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                            Todavía no es confiable: hay ventas de {m.diasConVenta} de {diasDelMes} días
-                            {!m.nomina && ', no hay nómina anotada'}{!m.fijos && ', no hay arriendo ni servicios anotados'}.
-                        </p>
-                    )}
+                    {(() => {
+                        const falta = [
+                            m.diasConVenta < diasDelMes - 3 && `ventas (hay ${m.diasConVenta} de ${diasDelMes} días)`,
+                            !m.nomina && 'nómina',
+                            !m.fijos && 'arriendo y servicios',
+                            !m.proveedores && 'pagos a proveedores',
+                        ].filter(Boolean);
+                        // Incompleto: ni verde ni «quedó», para que no se lea como ganancia.
+                        const color = falta.length ? 'text-slate-500' : m.resultado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+                        return (
+                            <>
+                                <p className="text-xs font-bold text-slate-500">
+                                    {falta.length ? `Ventas menos lo anotado en ${nombreMes(mes)}: no es tu ganancia` : `${m.resultado >= 0 ? 'Quedó' : 'Faltó'} en ${nombreMes(mes)}`}
+                                </p>
+                                <p className={`text-2xl font-black ${color}`}>{formatCurrency(falta.length ? m.resultado : Math.abs(m.resultado))}</p>
+                                {falta.length > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Falta anotar: {falta.join(', ')}.</p>}
+                            </>
+                        );
+                    })()}
                     {m.sinFecha > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Hay {m.sinFecha} {m.sinFecha === 1 ? 'registro' : 'registros'} con la fecha mal escrita: no entran en la cuenta.</p>}
                     {sinAnotar > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">En los últimos 14 días salieron {formatCurrency(sinAnotar)} de las cajas sin anotar en qué.</p>}
                     <Button variant="outline" onClick={() => setVerMes(!verMes)} className="w-full h-11 rounded-xl font-black">

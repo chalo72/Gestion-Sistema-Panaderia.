@@ -30,6 +30,7 @@ import { getVentasDiarias } from '@/lib/finanzas-personales';
 
 import { MobileDashboardView } from '@/components/dashboard/MobileDashboardView';
 import { hoyLocal } from '@/lib/fecha-local';
+import { AvisoRegistroPendiente } from '@/components/dashboard/AvisoRegistroPendiente';
 
 // Fallback preventivo (Hoisted safe)
 const LayoutList = LayoutListIcon || Package;
@@ -253,6 +254,8 @@ export default function Dashboard(props: DashboardProps) {
 
   return (
     <>
+      <AvisoRegistroPendiente onViewCaja={onViewCaja} />
+
       {/* Vista Exclusiva Móvil */}
       <MobileDashboardView
         estadisticas={estadisticas}

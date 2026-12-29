@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Aviso de registro pendiente y cierre del mes incompleto
+
+- Inicio avisa días sin venta, turnos que faltan y cajas sin cerrar (últimos 7 días, `src/lib/registro-pendiente.ts`; `dp_dias_sin_abrir`).
+- «Cierre del mes» ya no muestra en verde como ganancia un resultado con datos incompletos (incluye pagos a proveedores).
+
 ## 2026-12-28 — Termómetro del negocio
 
 - Análisis Financiero: cuánto vender por día, día por día, cuánto guardar (% editable, `dp_guardar_pct`) y mes por mes.
