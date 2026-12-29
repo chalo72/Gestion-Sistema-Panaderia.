@@ -2,7 +2,7 @@
  * Cuánto quedó en los últimos 14 días completos, y en qué parte mejorar.
  * Ante la duda no infla la ganancia: de cada gasto toma el mayor entre lo anotado y lo que se debe pagar.
  */
-import { dia, estaPagado, type Pago } from '@/lib/capital-funcionar';
+import { dia, estaPagado, fijosDeGastos, type Pago } from '@/lib/capital-funcionar';
 import { ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { diaDeLaCaja } from '@/lib/fecha-local';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
@@ -76,7 +76,8 @@ export function calcularUtilidad(p: {
         + suma(gastos.filter((g) => !g.proveedorId && ['Materia Prima', 'Mantenimiento', 'Otros'].includes(categoria(g))));
     const costos = {
         nomina: Math.max(de('Nómina'), p.debe.nomina),
-        fijos: Math.max(de('Arriendo', 'Servicios'), p.debe.fijos),
+        // Arriendo, luz o banco se pagan una vez al mes: se mira el mes y se toma la mitad.
+        fijos: Math.max(fijosDeGastos(p.gastos.map((g) => ({ ...g, categoria: categoria(g) })), p.hoy), p.debe.fijos),
         otros: Math.max(anotadoOtros, p.debe.otros),
     };
     const actual = vendido(0);

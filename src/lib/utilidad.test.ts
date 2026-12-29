@@ -52,4 +52,10 @@ describe('utilidad: pagos de Nómina y datos incompletos', () => {
     it('no dice «Vas bien» si faltan datos', () => {
         expect(calcularUtilidad({ ...base, ventas, incompleto: true }).color).toBe('amarillo');
     });
+
+    it('un arriendo mensual recién pagado cuenta la mitad, no completo', () => {
+        const gastos = [{ monto: 2000000, fecha: '2026-12-16', estado: 'pagado', categoria: 'Arriendo' }];
+        const u = calcularUtilidad({ ventas: new Map(), gastos, pagos: [], proveedores: [], debe: { nomina: 0, fijos: 1000000, otros: 0 }, hoy: '2026-12-29' });
+        expect(u.costos.fijos).toBe(1000000);
+    });
 });

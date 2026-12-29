@@ -2,9 +2,6 @@
  * «Ficha del negocio»: en una sola hoja, cuánto cuesta una quincena, cuánto hay que vender
  * por día, cuánto se vende y cuánto queda. Las cifras de gasto son las de «Mi capital».
  */
-import { fijosDeGastos } from '@/lib/capital-funcionar';
-import type { Gasto } from '@/types';
-
 export interface Renglon { nombre: string; detalle?: string; monto: number }
 
 /** Si la lista no suma lo mismo que el total de la app, la diferencia se muestra: nada queda escondido. */
@@ -23,13 +20,6 @@ export const salidoDeMas = (salido: number, costoNormal: number) => {
     const dif = Math.round(salido - costoNormal);
     return dif >= 1000 ? dif : 0;
 };
-
-/**
- * Lo que salió, visto por quincena. El arriendo, la luz o el banco se pagan una vez al mes:
- * se mira el mes y se toma la mitad, para que el día del pago no parezca un gasto de más.
- */
-export const salidoEnQuincena = (costos: { nomina: number; otros: number }, fijosNormal: number, gastos: Gasto[], hoy: string) =>
-    costos.nomina + costos.otros + Math.max(fijosNormal, fijosDeGastos(gastos, hoy));
 
 /** Dos proveedores con el mismo nombre comparten presupuesto o valor escrito: se cuentan una vez. */
 export function unaVez<T extends { nombre: string; compartido: boolean }>(lista: T[]): T[] {
