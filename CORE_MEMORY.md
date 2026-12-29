@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Termómetro del negocio
+
+- Análisis Financiero: cuánto vender por día, día por día, cuánto guardar (% editable, `dp_guardar_pct`) y mes por mes.
+- Temporada alta = 1 dic a 15 ene (dicho por Gonzalo). Los meses de baja/media no los ha definido.
+
 ## 2026-12-28 — Presupuestos coordinados con Gestión de Control
 
 - Presupuestos = lo que se piensa gastar (un solo sitio). Manda en «Necesito» y en «Por pagar» (día «Llega pedido / pago»).

@@ -16,6 +16,7 @@ import {
 } from '@/lib/capital-funcionar';
 import { enTemporadaBaja, leerPresupuestos, proveedorDe, quincenaDe } from '@/lib/presupuesto';
 import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
+import { Termometro } from '@/components/boveda/Termometro';
 import type { Gasto, Trabajador } from '@/types';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
@@ -227,6 +228,12 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
                 {modo === 'analisis' && (
                     <UtilidadSemaforo
                         gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
+                        debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
+                    />
+                )}
+                {modo === 'analisis' && (
+                    <Termometro
+                        gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} tengo={r.tengo} formatCurrency={formatCurrency}
                         debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
                     />
                 )}
