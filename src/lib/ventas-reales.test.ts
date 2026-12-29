@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ventasEntre, ventasReales } from './utilidad';
+import { conSalidas, ventasEntre, ventasReales } from './utilidad';
 
 const caja = (fecha: string, total: number) => ({ id: fecha, estado: 'cerrada', fechaApertura: `${fecha}T12:00:00`, totalVentas: total, totalCreditos: 0 });
 
@@ -8,6 +8,12 @@ describe('ventas reales', () => {
         const m = ventasReales([caja('2026-11-30', 100000)] as never, [], []);
         expect(ventasEntre(m, '2026-11-01', '2026-11-31')).toBe(100000);
         expect(ventasEntre(m, '2026-12-01', '2026-12-31')).toBe(0);
+    });
+
+    it('las salidas de caja no se suman dos veces', () => {
+        const diaria = { fecha: '2026-12-28', total: 900000, cajas: { 'Gastos/Salidas': 100000 } };
+        const m = ventasReales([caja('2026-12-28', 1000000)] as never, conSalidas([diaria]) as never, []);
+        expect(ventasEntre(m, '2026-12-28', '2026-12-28')).toBe(1000000);
     });
 
     it('no suma dos veces el mismo día y no cuenta fiados', () => {

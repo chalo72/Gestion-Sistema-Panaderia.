@@ -1,6 +1,6 @@
 
 import { useMemo, useState, useEffect } from 'react';
-import { ventasEntre, ventasReales } from '@/lib/utilidad';
+import { conSalidas, ventasEntre, ventasReales } from '@/lib/utilidad';
 import { hoyLocal, ymdLocal } from '@/lib/fecha-local';
 import {
     BarChart,
@@ -629,8 +629,9 @@ export function useReportesData(props: ReportesProps) {
             hoyStr,
             diasTranscurridos: Math.max(1, diasTranscurridos),
             totalDiasPeriodo,
-            ventasPOS,
-            ventasManuales,
+            // El desglose siempre suma el total: lo que no es de la registradora viene de cierres.
+            ventasPOS: Math.min(ventasPOS, ventasEntre(diasVenta, inicioStr, finStr)),
+            ventasManuales: Math.max(0, ventasEntre(diasVenta, inicioStr, finStr) - ventasPOS),
             ventasTotal: ventasEntre(diasVenta, inicioStr, finStr),
             ventasTotalDia: ventasEntre(diasVenta, hoyStr, hoyStr),
             totalVentasManualesHistorico,
@@ -659,8 +660,8 @@ export function useReportesData(props: ReportesProps) {
 
         const operativos = salidasCaja + gastosLibreta;
 
-        // Solo reintegamos salidas de caja (ya restadas del total de cierres). La libreta de Gastos no estaba en ventasTotal.
-        const ingresos = quincenaReal.ventasTotal + salidasCaja;
+        // Ingreso bruto: las salidas vuelven solo a «Ventas del día»; el cierre de caja ya las trae.
+        const ingresos = ventasEntre(ventasReales(sesionesCaja as never, conSalidas(ventasDiarias), ventas), quincenaReal.inicioStr, quincenaReal.finStr);
         
         // Fijos de la quincena (solo los que se cobran en estos 15 días, o el mes completo si aplica)
         const fijos = compromisos
@@ -719,11 +720,11 @@ export function useReportesData(props: ReportesProps) {
             gananciaNeta,
             estimadoTrasTopes,
         };
-    }, [quincenaReal, compromisos, presupuestosMinimos, ventasDiarias, gastos, temporadaBaja, periodoFiltro]);
+    }, [quincenaReal, compromisos, presupuestosMinimos, ventasDiarias, gastos, temporadaBaja, periodoFiltro, sesionesCaja, ventas]);
 
     const proyeccionQuincena = useMemo(() => calcularProyeccionQuincena({
-        ventas: ventas.map(v => ({ fecha: v.fecha.slice(0, 10), total: v.total, metodoPago: v.metodoPago })),
-        ventasDiarias,
+        ventas: [],
+        ventasDiarias: [...diasVenta].map(([d, total]) => ({ fecha: new Date(d * 86400000).toISOString().slice(0, 10), total })) as never,
         gastos: gastos.map(g => ({ fecha: g.fecha, monto: g.monto, categoria: g.categoria })),
         compromisos,
         temporadaBaja,
@@ -733,7 +734,7 @@ export function useReportesData(props: ReportesProps) {
             finStr: quincenaReal.finStr,
             quincena: periodoFiltro.quincena,
         },
-    }), [ventas, ventasDiarias, gastos, compromisos, temporadaBaja, quincenaReal.inicioStr, quincenaReal.finStr, periodoFiltro.quincena]);
+    }), [diasVenta, gastos, compromisos, temporadaBaja, quincenaReal.inicioStr, quincenaReal.finStr, periodoFiltro.quincena]);
 
     const consejo = useMemo(() => generarConsejo({
         ventas: ventas.map(v => ({ fecha: v.fecha.slice(0, 10), total: v.total, metodoPago: v.metodoPago })),

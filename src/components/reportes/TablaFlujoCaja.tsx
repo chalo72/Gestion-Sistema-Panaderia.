@@ -25,9 +25,7 @@ export function TablaFlujoCaja({ data }: { data: any }) {
                             {
                                 label: 'Ventas del mes',
                                 val: ventasMesReal,
-                                sub: ventasMesReal > reporteActual.totalVentas
-                                    ? 'Ventas del POS + cierres manuales de días sin POS'
-                                    : 'Fuente: transacciones reales del sistema',
+                                sub: 'Cierres de caja, ventas del día y registradora',
                                 color: 'text-emerald-500',
                                 border: 'border-emerald-200 dark:border-emerald-800',
                                 empty: ventasMesReal === 0,

@@ -59,6 +59,13 @@ export function ventasReales(cajas: Caja[], diarias: VentaDia[], tickets: { fech
     return porDia;
 }
 
+/**
+ * «Ventas del día» guarda la venta ya sin las salidas de caja y el cierre de caja la trae completa.
+ * Para una cuenta que luego resta los gastos, se le devuelven antes de comparar (así no se suman dos veces).
+ */
+export const conSalidas = <T extends { total: number; cajas?: Record<string, string | number> }>(diarias: T[]): T[] =>
+    diarias.map((v) => ({ ...v, total: (Number(v.total) || 0) + (Number(v.cajas?.['Gastos/Salidas']) || 0) }));
+
 /** Suma entre dos fechas AAAA-MM-DD, incluidas (se compara el texto: «…-31» sirve para cualquier mes). */
 export function ventasEntre(porDia: Map<number, number>, desde: string, hasta: string): number {
     let total = 0;
