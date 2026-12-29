@@ -103,7 +103,7 @@ export function porPagar(p: {
     for (const x of proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
         let monto = x.monto;
         for (const d of porDescontar) {
-            if (!x.proveedorId || d.prov !== x.proveedorId || d.fecha < x.periodo.desde || d.fecha > x.periodo.hasta) continue;
+            if (!x.proveedorId || d.prov !== x.proveedorId || !Number.isFinite(d.fecha) || d.fecha < x.periodo.desde || d.fecha > x.periodo.hasta) continue;
             const usa = Math.min(d.queda, monto);
             d.queda -= usa;
             monto -= usa;

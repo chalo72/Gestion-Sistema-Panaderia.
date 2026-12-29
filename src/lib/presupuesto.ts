@@ -84,7 +84,7 @@ function loQueLeToca(
     const tomar = (per: Periodo, tope: number) => {
         let lleva = 0;
         for (const x of libres) {
-            if (x.d < per.desde || x.d > per.hasta) continue;
+            if (!Number.isFinite(x.d) || x.d < per.desde || x.d > per.hasta) continue;
             const parte = Math.min(x.queda, tope - lleva);
             x.queda -= parte;
             lleva += parte;
@@ -157,12 +157,10 @@ export function proximosPagos(
                 ...(siguiente <= hasta ? [fila(siguiente, e.limite)] : []),
             ];
         }
-        // Quincenal o mensual: un ciclo después del último pago; sin pagos, el próximo día que toque.
-        const ultimo = Math.max(...pagos.filter((x) => x.proveedorId === proveedorId).map((x) => dia(x.fecha)).filter((d) => d <= ahora), -Infinity);
-        const ciclo = p.frecuencia === 'Quincenal' ? 14 : 28;
-        let toca = !falta ? siguiente
-            : Number.isFinite(ultimo) && ultimo + ciclo >= ahora ? primero(ultimo + ciclo - 3, semana) : primero(ahora, semana);
-        if (falta && toca < ahora) toca = primero(ahora, semana);
+        // Quincenal o mensual: lo que falta toca el próximo día de llegada y nunca se corre fuera de su
+        // periodo (un abono no lo aplaza). Si ya está pagado, el primero del periodo que viene.
+        let toca = falta ? primero(ahora, semana) : siguiente;
+        if (falta && toca > e.periodo.hasta) toca = primero(e.periodo.hasta - 6, semana);
         return toca <= hasta ? [fila(toca, falta || e.limite)] : [];
     });
 }

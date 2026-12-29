@@ -35,6 +35,16 @@ describe('presupuesto', () => {
         expect(proximosPagos(dos, pagos, provs, HOY, false, dia(HOY) + 2).map((x) => x.monto)).toEqual([600000]);
     });
 
+    it('un abono o un semanal no esconden lo que falta del mensual', () => {
+        const mes: Presupuesto = { ...base, id: 'm', monto: 1000000, frecuencia: 'Mensual', diaPago: 'Viernes' };
+        const montos = (presupuestos: Presupuesto[], pagos: Pago[], hoy: string) => porPagar({
+            gastos: [], pagos, proveedores: provs, compromisos: [], trabajadores: [], hoy, presupuestos,
+        }).filter((x) => dia(x.fecha) <= dia(hoy) + 7).map((x) => x.monto);
+        const abono = [pago('2026-12-08', 200000)];
+        for (const hoy of ['2026-12-09', '2026-12-17', '2026-12-31']) expect(montos([mes], abono, hoy)).toEqual([800000]);
+        expect(montos([{ ...base, diaPago: 'Viernes' }, mes], [pago('2026-12-07', 700000)], HOY)).toEqual([1000000]);
+    });
+
     it('semanal y mensual del mismo proveedor no usan el mismo pago', () => {
         const dos = [{ ...base, id: 'm', monto: 1000000, frecuencia: 'Mensual' }, base];
         const pagos = [pago('2026-12-01', 700000), pago('2026-12-07', 700000)];
