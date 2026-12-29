@@ -121,6 +121,6 @@ describe('cierreDelMes', () => {
             pagos: [pago('1', '2026-12-07', 100000)],
             hastaDia: 15,
         });
-        expect(r).toEqual({ ventas: 1000000, diasConVenta: 1, nomina: 200000, fijos: 300000, proveedores: 100000, otros: 10000, gastado: 610000, resultado: 390000, casa: 40000, sinFecha: 0 });
+        expect(r).toEqual({ ventas: 1000000, diasConVenta: 1, nomina: 200000, fijos: 300000, proveedores: 100000, mejoras: 0, otros: 10000, gastado: 610000, resultado: 390000, casa: 40000, sinFecha: 0 });
     });
 });

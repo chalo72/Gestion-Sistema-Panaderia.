@@ -27,6 +27,10 @@ export interface PagoDesdeCaja {
     prestaId?: string;
     usuarioId: string;
     usuarioNombre: string;
+    /** AAAA-MM-DD; si no, hoy. */
+    fecha?: string;
+    personaFamilia?: string;
+    metadata?: Record<string, unknown>;
 }
 
 export async function pagarDesdeCaja(p: PagoDesdeCaja): Promise<{ prestado: number }> {
@@ -47,21 +51,25 @@ export async function pagarDesdeCaja(p: PagoDesdeCaja): Promise<{ prestado: numb
     }
 
     // Primero el gasto: si no se puede guardar, no se mueve plata.
-    await db.addGasto({
+    const gasto = {
         id: generateUUID(),
         descripcion: concepto,
         monto,
         categoria: p.categoria,
-        fecha: hoyLocal(),
-        estado: 'pagado',
-        metodoPago: caja.tipo === 'Banco' ? 'transferencia' : 'efectivo',
+        fecha: p.fecha || hoyLocal(),
+        personaFamilia: p.personaFamilia,
+        metadata: p.metadata,
+        estado: 'pagado' as const,
+        metodoPago: caja.tipo === 'Banco' ? 'transferencia' as const : 'efectivo' as const,
         proveedorId: p.proveedorId || undefined,
         usuarioId: p.usuarioId,
         bovedaId: caja.id,
-    });
+    };
+    await db.addGasto(gasto);
+    const movimientos: string[] = [];
 
     if (presta) {
-        addMovimientoBoveda({
+        movimientos.push(addMovimientoBoveda({
             bovedaOrigenId: presta.id,
             bovedaDestinoId: caja.id,
             monto: prestado,
@@ -69,17 +77,19 @@ export async function pagarDesdeCaja(p: PagoDesdeCaja): Promise<{ prestado: numb
             tipo: 'Transferencia',
             usuarioResponsable: p.usuarioNombre,
             metodoPago: 'Efectivo',
-        });
+        }).id);
     }
     // El motivo "Gasto: …" es el que se busca para devolver la plata si se borra el gasto.
-    addMovimientoBoveda({
+    movimientos.push(addMovimientoBoveda({
         bovedaOrigenId: caja.id,
         monto,
         motivo: `Gasto: ${concepto}`,
         tipo: 'Egreso',
         usuarioResponsable: p.usuarioNombre,
         metodoPago: 'Efectivo',
-    });
+    }).id);
+    // Con estos números se devuelve exactamente lo que salió, y solo en el aparato donde salió.
+    if (p.metadata) await db.updateGasto({ ...gasto, metadata: { ...p.metadata, movimientos } });
 
     window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'gastos' } }));
     return { prestado };

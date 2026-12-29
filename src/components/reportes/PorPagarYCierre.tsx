@@ -288,6 +288,7 @@ export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: '
                             {fila('Nómina', m.nomina, antes.nomina)}
                             {fila('Arriendo y servicios', m.fijos, antes.fijos)}
                             {fila('Proveedores', m.proveedores, antes.proveedores)}
+                            {fila('Mejoras y mantenimiento', m.mejoras, antes.mejoras)}
                             {fila('Otros gastos', m.otros, antes.otros)}
                             {fila('Resultado', m.resultado, antes.resultado, true)}
                             {fila('Para la casa', m.casa, antes.casa)}

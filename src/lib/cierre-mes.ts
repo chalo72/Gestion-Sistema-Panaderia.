@@ -180,6 +180,7 @@ export interface ResumenMes {
     fijos: number;
     proveedores: number;
     otros: number;
+    mejoras: number;
     gastado: number;
     resultado: number;
     casa: number;
@@ -227,7 +228,9 @@ export function cierreDelMes(p: {
     const nomina = de('Nómina');
     const fijos = de('Arriendo', 'Servicios');
     const proveedores = suma(p.pagos.filter((x) => !apartados.has(x.id) && enMes(x.fecha)));
-    const otros = suma(gastos.filter((g) => !g.proveedorId && !APARTE.includes(categoriaDe(g.categoria))));
-    const gastado = nomina + fijos + proveedores + otros;
-    return { ventas, diasConVenta: delMes.length, nomina, fijos, proveedores, otros, gastado, resultado: ventas - gastado, casa: de('Familia'), sinFecha };
+    const sueltos = gastos.filter((g) => !g.proveedorId && !APARTE.includes(categoriaDe(g.categoria)));
+    const mejoras = suma(sueltos.filter((g) => categoriaDe(g.categoria) === 'Mantenimiento'));
+    const otros = suma(sueltos) - mejoras;
+    const gastado = nomina + fijos + proveedores + mejoras + otros;
+    return { ventas, diasConVenta: delMes.length, nomina, fijos, proveedores, mejoras, otros, gastado, resultado: ventas - gastado, casa: de('Familia'), sinFecha };
 }
