@@ -108,6 +108,9 @@ import {
     normalizarNombreProv,
     resolverProveedorPresupuesto,
 } from '@/lib/presupuesto-catalogo';
+import { estadoPresupuesto } from '@/lib/presupuesto';
+import { pagosDeProveedores } from '@/lib/capital-funcionar';
+import { db } from '@/lib/database';
 import { guardarHintOrdenDesdePresupuesto } from '@/lib/whatsapp-alerts';
 import { useCan } from '@/contexts/AuthContext';
 import { hoyLocal } from '@/lib/fecha-local';
@@ -284,7 +287,7 @@ export default function Reportes(props: ReportesProps) {
 
             await onConfirmarRecepcion(recepcion);
             
-            savePresCompras(presupuestosMinimos.map((l: any) => l.id === recepcionModal.id ? { ...l, estado: 'completado' } : l));
+            savePresCompras(presupuestosMinimos.map((l: any) => l.id === recepcionModal.id ? { ...l, compradoEn: estadoDe(l).periodo.clave } : l));
             
             toast.success('¡Inventario actualizado y Gasto registrado exitosamente!');
             setRecepcionModal(null);
@@ -298,6 +301,11 @@ export default function Reportes(props: ReportesProps) {
             toast.error(error.message || 'Error al procesar la recepción');
         }
     };
+    const [recepciones, setRecepciones] = useState<never[]>([]);
+    useEffect(() => { db.getAllRecepciones().then(r => setRecepciones(r as never)).catch(() => {}); }, [gastos]);
+    const pagosProveedor = pagosDeProveedores(gastos as never, recepciones);
+    const estadoDe = (item: any) => estadoPresupuesto(item, pagosProveedor, proveedores || [], hoyLocal(), temporadaBaja);
+
     const savePresCompras = (updated: any[]) => {
         setPresupuestosMinimos(updated);
         localStorage.setItem('dp_compras_minimas', JSON.stringify(updated));
@@ -743,14 +751,10 @@ export default function Reportes(props: ReportesProps) {
                     {/* ── PANEL RESUMEN DE INVERSIÓN ── */}
                     {presupuestosMinimos.length > 0 && (() => {
                         const getLimite = (item: any) => temporadaBaja && item.montoBaja !== undefined ? item.montoBaja : item.monto;
+                        // Solo lo de su semana, quincena o mes: lo viejo ya no cuenta.
                         const getComprado = (item: any) => {
-                            if (!item.proveedorId && !item.productoId) return item.estado === 'completado' ? getLimite(item) : 0;
-                            const gastosRel = gastos.filter(g => 
-                                (item.proveedorId && g.proveedorId === item.proveedorId) ||
-                                (item.id && (g as any).presupuestoId === item.id)
-                            );
-                            const sumaGastos = gastosRel.reduce((sum, g) => sum + g.monto, 0);
-                            return sumaGastos > 0 ? sumaGastos : (item.estado === 'completado' ? getLimite(item) : 0);
+                            const e = estadoDe(item);
+                            return e.pagado || (e.estado === 'pagado' ? e.limite : 0);
                         };
 
                         const semanales   = presupuestosMinimos.filter((i: any) => i.frecuencia === 'Semanal');
@@ -761,7 +765,7 @@ export default function Reportes(props: ReportesProps) {
                         const totalMen    = mensuales.reduce((s: number, i: any) => s + getLimite(i), 0);
                         const totalGeneral = totalSem + totalQuin + totalMen;
                         const compradoTotal = presupuestosMinimos.reduce((s: number, i: any) => s + getComprado(i), 0);
-                        const pendienteTotal = Math.max(0, totalGeneral - compradoTotal);
+                        const pendienteTotal = presupuestosMinimos.reduce((s: number, i: any) => s + Math.max(0, getLimite(i) - getComprado(i)), 0);
                         const pctComprado = totalGeneral > 0 ? Math.min(100, (compradoTotal / totalGeneral) * 100) : 0;
                         return (
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -772,7 +776,7 @@ export default function Reportes(props: ReportesProps) {
                                         <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pctComprado}%` }} />
                                     </div>
                                     <div className="flex justify-between mt-1 text-[9px] font-bold">
-                                        <span className="text-emerald-400">✓ Ya comprado: {formatCurrency(compradoTotal)}</span>
+                                        <span className="text-emerald-400">✓ Pagado en el periodo: {formatCurrency(compradoTotal)}</span>
                                         <span className="text-rose-400">⏳ Pendiente: {formatCurrency(pendienteTotal)}</span>
                                     </div>
                                 </div>
@@ -987,14 +991,16 @@ export default function Reportes(props: ReportesProps) {
                                                     const totalConForm = totalReal + (isOpen ? montoForm : 0);
                                                     const restante = limiteActual - totalConForm;
                                                     const pctConForm = limiteActual > 0 ? Math.min(110, (totalConForm / limiteActual) * 100) : 0;
+                                                    const pres = estadoDe(item);
+                                                    const listo = pres.estado === 'pagado' || pres.estado === 'pasado';
                                                     return (
-                                                        <div key={item.id} className={cn("rounded-2xl border overflow-hidden transition-all", item.estado === 'completado' ? "border-emerald-500/30 bg-emerald-950/10" : temporadaBaja ? "border-cyan-500/20 bg-cyan-950/10" : "border-white/5 bg-card/20")}>
+                                                        <div key={item.id} className={cn("rounded-2xl border overflow-hidden transition-all", listo ? "border-emerald-500/30 bg-emerald-950/10" : temporadaBaja ? "border-cyan-500/20 bg-cyan-950/10" : "border-white/5 bg-card/20")}>
                                                             {/* CABECERA: toca para abrir/cerrar · flecha en la esquina */}
-                                                            <div className="relative flex items-start gap-2 p-3 pr-12">
+                                                            <div className="relative flex flex-col sm:flex-row items-start gap-2 p-3 pr-12">
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => togglePresupuesto(item.id)}
-                                                                    className="flex-1 min-w-0 text-left"
+                                                                    className="w-full sm:flex-1 min-w-0 text-left"
                                                                     aria-expanded={isOpen}
                                                                 >
                                                                     <div className="flex items-center gap-2 flex-wrap">
@@ -1008,20 +1014,22 @@ export default function Reportes(props: ReportesProps) {
                                                                     )}
                                                                     {item.nota && <p className="text-[10px] text-muted-foreground mt-0.5 truncate">"{item.nota}"</p>}
                                                                 </button>
-                                                                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end pt-0.5">
+                                                                <div className="flex items-center gap-1.5 sm:shrink-0 flex-wrap sm:justify-end pt-0.5">
                                                                     <div className="text-right mr-1">
                                                                         {temporadaBaja && item.montoBaja !== undefined && item.montoBaja < item.monto && (
                                                                             <span className="text-[10px] line-through text-muted-foreground block">{formatCurrency(item.monto)}</span>
                                                                         )}
                                                                         <p className={cn("text-sm font-black", temporadaBaja ? "text-cyan-500" : "text-foreground")}>{formatCurrency(limiteActual)}</p>
-                                                                        {lineas.length > 0 && <p className="text-[9px] font-black text-emerald-400">Gastado: {formatCurrency(totalReal)}</p>}
+                                                                        {lineas.length > 0 && <p className="text-[9px] font-black text-emerald-400">En la lista: {formatCurrency(totalReal)}</p>}
                                                                     </div>
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => savePresCompras(presupuestosMinimos.map((l: any) => l.id === item.id ? { ...l, estado: l.estado === 'completado' ? 'pendiente' : 'completado' } : l))}
-                                                                        className={cn("text-[9px] font-bold px-2 py-1.5 rounded-lg uppercase border transition-all",
-                                                                            item.estado === 'completado' ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30" : "bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30")}
-                                                                    >{item.estado === 'completado' ? '✓ Comprado' : '⏳ Pendiente'}</button>
+                                                                        onClick={() => savePresCompras(presupuestosMinimos.map((l: any) => l.id === item.id ? { ...l, compradoEn: l.compradoEn === pres.periodo.clave ? undefined : pres.periodo.clave } : l))}
+                                                                        className={cn("text-[10px] font-black px-2 py-1.5 rounded-lg uppercase border transition-all",
+                                                                            pres.estado === 'pasado' ? "bg-rose-600 text-white border-rose-700"
+                                                                                : listo ? "bg-emerald-600 text-white border-emerald-700"
+                                                                                    : "bg-amber-100 text-amber-900 border-amber-300")}
+                                                                    >{pres.estado === 'pasado' ? `Te pasaste: ${formatCurrency(pres.pagado)}` : listo ? '✓ Pagado' : pres.estado === 'parcial' ? `Va ${formatCurrency(pres.pagado)}` : '⏳ Pendiente'}</button>
                                                                     <button
                                                                         type="button"
                                                                         className="text-indigo-400 hover:text-indigo-300 text-[9px] font-bold uppercase tracking-wider px-1"

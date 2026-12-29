@@ -4,6 +4,7 @@
 import { dia, estaPagado, repiteNomina, type Pago } from '@/lib/capital-funcionar';
 import { claveCicloCompromiso, diasObjetivoCompromiso, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
+import { proveedorDe, proximosPagos, type Presupuesto } from '@/lib/presupuesto';
 import type { CompromisoFijo } from '@/types';
 
 interface GastoMin {
@@ -17,7 +18,7 @@ export interface PorPagar {
     monto: number;
     /** AAAA-MM-DD */
     fecha: string;
-    tipo: 'deuda' | 'fijo' | 'costumbre';
+    tipo: 'deuda' | 'fijo' | 'presupuesto' | 'costumbre';
     /** Solo en los fijos: con qué se marca como pagado. */
     compromisoId?: string;
     ciclo?: string;
@@ -51,6 +52,8 @@ export function porPagar(p: {
     compromisos: CompromisoFijo[];
     trabajadores: { nombre: string; estado?: string }[];
     hoy: string;
+    presupuestos?: Presupuesto[];
+    temporadaBaja?: boolean;
 }): PorPagar[] {
     const hoy = dia(p.hoy);
     const fin = hoy + DIAS_ADELANTE;
@@ -91,10 +94,16 @@ export function porPagar(p: {
         }
     }
 
-    // 3. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
+    // 3. Lo presupuestado con día de llegada. Si ya se le debe, la deuda habla por él.
+    const planeado: PorPagar[] = proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin)
+        .filter((x) => !p.gastos.some((g) => g.estado === 'pendiente' && !!x.proveedorId && g.proveedorId === x.proveedorId))
+        .map((x) => ({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto: x.monto, fecha: x.fecha }));
+    const conDia = new Set((p.presupuestos || []).filter((x) => x.diaPago).map((x) => proveedorDe(x, p.proveedores)?.id));
+
+    // 4. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
     const costumbre: PorPagar[] = [];
     for (const prov of p.proveedores) {
-        if (p.gastos.some((g) => g.estado === 'pendiente' && g.proveedorId === prov.id)) continue;
+        if (conDia.has(prov.id) || p.gastos.some((g) => g.estado === 'pendiente' && g.proveedorId === prov.id)) continue;
         const porDia = new Map<number, number>();
         for (const x of p.pagos) {
             const d = dia(x.fecha);
@@ -111,7 +120,7 @@ export function porPagar(p: {
         costumbre.push({ id: prov.id, tipo: 'costumbre', nombre: prov.nombre, monto: promedio, fecha: aDia(Math.max(toca, hoy)) });
     }
 
-    return [...deudas, ...fijos, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    return [...deudas, ...fijos, ...planeado, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 export interface ResumenMes {

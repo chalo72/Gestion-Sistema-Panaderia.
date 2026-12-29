@@ -5,6 +5,7 @@ import { db } from '@/lib/database';
 import { leerCapital, nominaQuincena, pagosDeProveedores, dia } from '@/lib/capital-funcionar';
 import { cierreDelMes, porPagar, DIAS_ADELANTE, type PorPagar } from '@/lib/cierre-mes';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
+import { enTemporadaBaja, leerPresupuestos } from '@/lib/presupuesto';
 import { salidasSinAnotar, ventasPorDia } from '@/lib/utilidad';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Gasto, Trabajador } from '@/types';
@@ -46,7 +47,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
 
     const hoy = hoyLocal();
     const pagos = pagosDeProveedores(datos.gastos, datos.recepciones);
-    const lista = porPagar({ ...datos, pagos, compromisos: getCompromisos(), hoy });
+    const lista = porPagar({ ...datos, pagos, compromisos: getCompromisos(), hoy, presupuestos: leerPresupuestos(), temporadaBaja: enTemporadaBaja() });
     const nomina = leerCapital().nomina ?? nominaQuincena(datos.trabajadores);
     const semana = lista.filter((x) => !x.pagadaEl && (x.tipo === 'deuda' || dia(x.fecha) <= dia(hoy) + 7));
     const totalSemana = semana.reduce((s, x) => s + x.monto, 0);
@@ -68,6 +69,7 @@ export function PorPagarYCierre({ tengo, formatCurrency }: { tengo: number; form
     const detalle = (x: PorPagar) =>
         x.pagadaEl ? `Parece pagada el ${corta(x.pagadaEl)}: no se suma. Cámbiale la forma de pago en Recibir.`
             : x.tipo === 'deuda' ? `Se debe desde el ${corta(x.fecha)}`
+            : x.tipo === 'presupuesto' ? `${dia(x.fecha) < dia(hoy) ? 'Debía llegar' : 'Llega'} el ${corta(x.fecha)} (presupuesto)`
             : x.tipo === 'costumbre' ? `Suele cobrar hacia el ${corta(x.fecha)} (promedio)`
                 : dia(x.fecha) < dia(hoy) ? `Venció el ${corta(x.fecha)}` : `El ${corta(x.fecha)}`;
 

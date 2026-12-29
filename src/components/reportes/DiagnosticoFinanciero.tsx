@@ -2443,10 +2443,6 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                         <div>
                             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2 px-1">Planeación</p>
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                <button type="button" onClick={() => setVista('compras')} className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-blue-500/20 bg-blue-500/5 hover:bg-blue-500/10 p-4 transition-colors">
-                                    <span className="text-2xl">🛒</span>
-                                    <span className="text-[11px] font-black uppercase tracking-wide text-blue-700 dark:text-blue-300 text-center">Plan de Compras</span>
-                                </button>
                                 <button type="button" onClick={() => setVista('sobres')} className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-violet-500/20 bg-violet-500/5 hover:bg-violet-500/10 p-4 transition-colors">
                                     <span className="text-2xl">🛡️</span>
                                     <span className="text-[11px] font-black uppercase tracking-wide text-violet-700 dark:text-violet-300 text-center">Sobres y Bóveda de Ahorro</span>

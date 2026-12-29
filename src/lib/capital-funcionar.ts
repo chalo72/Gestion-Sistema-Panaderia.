@@ -98,9 +98,13 @@ export function calcularCapital(params: {
     bovedas: { nombre: string; saldo: number }[];
     /** Promedios sacados de lo ya pagado; lo escrito a mano con el mismo nombre manda. */
     promedios?: { nombre: string; porSemana: number | null }[];
+    /** Presupuestos: lo que se piensa gastar manda sobre el promedio y sobre las filas de aquí. */
+    topes?: { nombre: string; quincena: number }[];
 }) {
-    const { datos, nominaAuto, fijosAuto, bovedas, promedios = [] } = params;
-    const sinEscribir = promedios.filter((p) => !datos.filas.some((f) => mismoNombre(f.concepto, p.nombre)));
+    const { datos, nominaAuto, fijosAuto, bovedas, promedios = [], topes = [] } = params;
+    const conTope = (nombre: string) => topes.some((t) => mismoNombre(t.nombre, nombre));
+    const filas = datos.filas.filter((f) => !conTope(f.concepto));
+    const sinEscribir = promedios.filter((p) => !conTope(p.nombre) && !datos.filas.some((f) => mismoNombre(f.concepto, p.nombre)));
     const automaticos = sinEscribir
         .filter((p) => p.porSemana)
         .map((p) => ({ monto: (p.porSemana as number) * 2, caja: cajaQuePaga(p.nombre, bovedas) }));
@@ -111,8 +115,9 @@ export function calcularCapital(params: {
     const gastos = [
         { monto: nomina, caja: 'Principal' },
         { monto: fijos, caja: 'Principal' },
-        ...datos.filas.map((f) => ({ monto: porQuincena(f), caja: f.caja })),
+        ...filas.map((f) => ({ monto: porQuincena(f), caja: f.caja })),
         ...automaticos,
+        ...topes.map((t) => ({ monto: t.quincena, caja: datos.filas.find((f) => mismoNombre(f.concepto, t.nombre))?.caja || cajaQuePaga(t.nombre, bovedas) })),
     ].filter((g) => g.monto > 0);
 
     const cajas = new Map<string, { caja: string; necesita: number; tiene: number }>();
@@ -130,9 +135,9 @@ export function calcularCapital(params: {
     const faltan = [
         datos.nomina === undefined && !nominaAuto && 'la nómina',
         datos.fijos === undefined && !fijosAuto && 'arriendo y servicios',
-        !datos.filas.some((f) => f.monto > 0) && !automaticos.length && 'insumos y mercancía',
+        !filas.some((f) => f.monto > 0) && !automaticos.length && !topes.length && 'insumos y mercancía',
         sinPromedio > 0 && `cuánto pagas de ${sinPromedio} proveedor${sinPromedio === 1 ? '' : 'es'}`,
-        ...datos.filas.filter((f) => f.concepto && !f.monto).map((f) => `cuánto pagas de ${f.concepto}`),
+        ...filas.filter((f) => f.concepto && !f.monto).map((f) => `cuánto pagas de ${f.concepto}`),
     ].filter(Boolean) as string[];
     const necesito = gastos.reduce((s, g) => s + g.monto, 0);
     const tengo = bovedas.reduce((s, b) => s + b.saldo, 0);
