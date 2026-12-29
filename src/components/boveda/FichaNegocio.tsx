@@ -6,7 +6,7 @@ import { calcularUtilidad, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
 import type { Pago } from '@/lib/capital-funcionar';
 import type { Gasto } from '@/types';
 import { GUARDAR_SUGERIDO, temporadaDe, termometro } from '@/lib/termometro';
-import { cuentaFicha, salidoDeMas, ventaPorDia, type Renglon } from '@/lib/ficha-negocio';
+import { cuentaFicha, salidoDeMas, salidoEnQuincena, ventaPorDia, type Renglon } from '@/lib/ficha-negocio';
 
 export function FichaNegocio({ nomina, compromisos, proveedores, otros, gastos, pagos, listaProveedores, debe, faltan, formatCurrency }: {
     nomina: Renglon[];
@@ -46,7 +46,7 @@ export function FichaNegocio({ nomina, compromisos, proveedores, otros, gastos, 
     ];
     // Lo anotado en los últimos 14 días manda si fue más que lo normal (igual que el semáforo).
     const u = calcularUtilidad({ ventas, gastos, pagos, proveedores: listaProveedores, debe, hoy });
-    const deMas = salidoDeMas(u.costos.nomina + u.costos.fijos + u.costos.otros, grupos.reduce((s, [, , l]) => s + suma(l), 0));
+    const deMas = salidoDeMas(salidoEnQuincena(u.costos, debe.fijos, gastos, hoy), grupos.reduce((s, [, , l]) => s + suma(l), 0));
     if (deMas) grupos.push(['x', 'Salió de más (según lo anotado)', [{ nombre: 'Por encima de lo normal, en los últimos 14 días', monto: deMas }]]);
     const costo = grupos.reduce((s, [, , l]) => s + suma(l), 0);
     const t = termometro(ventas, costo, hoy);

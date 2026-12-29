@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { cuadrar, cuentaFicha, salidoDeMas, unaVez, ventaPorDia } from './ficha-negocio';
+import { describe, expect, it, vi } from 'vitest';
+import { cuadrar, cuentaFicha, salidoDeMas, salidoEnQuincena, unaVez, ventaPorDia } from './ficha-negocio';
+
+vi.mock('@/lib/database', () => ({ db: {} }));
 
 describe('ficha del negocio', () => {
+    it('un arriendo mensual recién pagado no parece gasto de más', () => {
+        const gastos = [{ id: 'a', monto: 2000000, fecha: '2026-12-16', categoria: 'Arriendo', estado: 'pagado', descripcion: 'Arriendo' }] as never[];
+        expect(salidoEnQuincena({ nomina: 1000000, otros: 2000000 }, 1000000, gastos, '2026-12-29')).toBe(4000000);
+    });
+
     it('dice cuánto hay que vender por día y cuánto queda', () => {
         expect(cuentaFicha({ costo: 3000000, promedioDia: 300000, pct: 20, confiable: true }))
             .toEqual({ necesitaDia: 200000, ventaQuincena: 4500000, queda: 1500000, ahorro: 300000, libre: 1200000, diferenciaDia: 100000 });
