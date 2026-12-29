@@ -9,7 +9,7 @@ export const DIAS_REVISADOS = 7;
 type Turno = 'mañana' | 'tarde-noche';
 interface Caja { estado: string; turno?: string; cajaNombre?: string; fechaApertura?: string; fechaCierre?: string; totalVentas?: number; montoCierre?: number; montoApertura?: number }
 interface Venta { fecha: string; turno?: string; total?: number }
-export interface Pendiente { fecha: string; tipo: 'dia' | 'turno' | 'abierta'; texto: string; turno?: Turno }
+export interface Pendiente { fecha: string; tipo: 'dia' | 'turno' | 'abierta'; texto: string }
 
 const turnosDe = (turno?: string): Turno[] =>
     turno === 'Mañana' ? ['mañana'] : turno === 'Tarde' || turno === 'Noche' || turno === 'Tarde-Noche' ? ['tarde-noche'] : ['mañana', 'tarde-noche'];
@@ -63,7 +63,7 @@ export function registroPendiente(cajas: Caja[], ventas: Venta[], hoy: string, s
         const turnos = anotado.get(d);
         const cero = enCero.has(d) ? ' (hay una caja cerrada en $0)' : '';
         if (!turnos) lista.push({ fecha, tipo: 'dia', texto: `No hay ninguna venta anotada${cero}` });
-        else costumbre.filter((t) => !turnos.has(t)).forEach((t) => lista.push({ fecha, tipo: 'turno', turno: t, texto: `Falta el turno de la ${t === 'mañana' ? 'mañana' : 'tarde o noche'}${cero}` }));
+        else costumbre.filter((t) => !turnos.has(t)).forEach((t) => lista.push({ fecha, tipo: 'turno', texto: `Falta el turno de la ${t === 'mañana' ? 'mañana' : 'tarde o noche'}${cero}` }));
     }
     return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
 }

@@ -20,7 +20,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useReportesData, type ReportesProps } from '@/hooks/useReportesData';
-import { CAJAS_POS_DEFAULT } from '@/lib/boveda-pos-sync';
+import { CAJAS_POS_DEFAULT, claveCaja } from '@/lib/boveda-pos-sync';
+import { sinCajasRepetidas } from '@/lib/atrasado';
 
 type Props = Pick<
     ReportesProps,
@@ -117,7 +118,7 @@ export function VentaDiariaRapidaForm(props: Props) {
         const mismoTurno = cierresDelDia.find((v) => (v.turno || 'Día Completo') === turno);
         // Cajas que faltaban ese día: se agregan aparte (así llegan a la Bóveda), sin tocar lo anotado.
         const nuevas = Object.entries((formVenta as any).cajas || {}).filter(([k, v]) => k !== 'Gastos/Salidas' && Number(v) > 0).map(([k]) => k);
-        const sonOtrasCajas = nuevas.length > 0 && cierresDelDia.every((v) => !!v.cajas && nuevas.every((k) => !(Number((v.cajas as Record<string, number>)[k]) > 0)));
+        const sonOtrasCajas = sinCajasRepetidas(nuevas, cierresDelDia.map((v) => v.cajas as Record<string, number> | undefined), claveCaja);
         if (mismoTurno && sonOtrasCajas) {
             if (!window.confirm(`El ${formVenta.fecha} ya tiene ${fmtPesos(mismoTurno.total)} de otras cajas.\n\n¿Agregar ${nuevas.join(', ')} por ${fmtPesos(total)}?`)) return;
             handleAddVentaDiaria();
@@ -143,7 +144,8 @@ export function VentaDiariaRapidaForm(props: Props) {
             const lista = cierresDelDia.map((v) => `• ${v.turno || 'Día Completo'}: ${fmtPesos(v.total)}`).join('\n');
             const ok = window.confirm(
                 `El ${formVenta.fecha} ya tiene cierre:\n${lista}\n\n` +
-                `¿Agregar además este de "${turno}" por ${fmtPesos(total)}?`
+                `¿Agregar además este de "${turno}" por ${fmtPesos(total)}?\n` +
+                `Ojo: si es una caja que ya está anotada ese día, a la Bóveda solo entra lo que pase de lo anterior.`
             );
             if (!ok) return;
         }
