@@ -234,10 +234,13 @@ export default function FiadosEmpleados({
       toast.error("Monto inválido");
       return;
     }
+    const cuentas = saldoTrasEditar(c, m);
+    // Un valor mal escrito lo dejaría pagado y la deuda no volvería al corregirlo.
+    if (c.estado === 'activo' && cuentas.estado === 'pagado' && !window.confirm(`Con ${formatCurrency(m)} queda PAGADO porque los abonos ya lo cubren. ¿Seguro?`)) return;
     await onUpdateCredito(c.id, { 
       tipo: editTipo, 
       descripcion: editDesc, 
-      ...saldoTrasEditar(c, m),
+      ...cuentas,
     });
     toast.success("Actualizado");
     setEditandoCreditoId(null);
