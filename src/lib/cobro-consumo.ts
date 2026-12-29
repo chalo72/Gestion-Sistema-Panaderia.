@@ -58,6 +58,14 @@ export function pagoTrabajador(
   };
 }
 
+/** Al corregir el valor, lo ya abonado sigue descontado. */
+export function saldoTrasEditar(c: CreditoTrabajador, monto: number): { monto: number; saldo: number; estado: CreditoTrabajador['estado'] } {
+  if (c.estado !== 'activo') return { monto, saldo: 0, estado: c.estado };
+  const abonado = Math.max(0, (Number(c.monto) || 0) - (Number(c.saldo) || 0));
+  const saldo = r2(Math.max(0, monto - abonado));
+  return { monto, saldo, estado: saldo > 0 ? 'activo' : 'pagado' };
+}
+
 /** Separa los consumos en sin pagar y pagados, con sus totales (los abonos cuentan como pagado). */
 export function dividirPorPago(creditos: CreditoTrabajador[]) {
   const sinPagar = creditos.filter(c => c.estado === 'activo' && (Number(c.saldo) || 0) > 0);

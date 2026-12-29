@@ -20,7 +20,7 @@ import { DetalleCuentaCliente } from '@/components/consumo/DetalleCuentaCliente'
 import { achicarFoto } from '@/lib/achicar-foto';
 import { OrigenCredito, HistorialCredito } from '@/components/nomina/HistorialCredito';
 import { CobrarModal } from '@/components/consumo/CobrarModal';
-import { dividirPorPago, pagoCliente, pagoTrabajador, pagoVarios, ultimosPagosCliente } from '@/lib/cobro-consumo';
+import { dividirPorPago, pagoCliente, pagoTrabajador, pagoVarios, saldoTrasEditar, ultimosPagosCliente } from '@/lib/cobro-consumo';
 import type { MetodoPago } from '@/types';
 
 const PREFIJO_CLIENTE = 'cli:';
@@ -234,11 +234,13 @@ export default function FiadosEmpleados({
       toast.error("Monto inválido");
       return;
     }
+    const cuentas = saldoTrasEditar(c, m);
+    // Un valor mal escrito lo dejaría pagado y la deuda no volvería al corregirlo.
+    if (c.estado === 'activo' && cuentas.estado === 'pagado' && !window.confirm(`Con ${formatCurrency(m)} queda PAGADO porque los abonos ya lo cubren. ¿Seguro?`)) return;
     await onUpdateCredito(c.id, { 
       tipo: editTipo, 
       descripcion: editDesc, 
-      monto: m, 
-      saldo: c.estado === 'activo' ? m : 0 
+      ...cuentas,
     });
     toast.success("Actualizado");
     setEditandoCreditoId(null);

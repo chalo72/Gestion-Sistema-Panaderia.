@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { CreditoCliente, CreditoTrabajador } from '@/types';
-import { montoCobrable, pagoCliente, pagoTrabajador, ultimosPagosCliente, dividirPorPago, pagoVarios } from './cobro-consumo';
+import { montoCobrable, pagoCliente, pagoTrabajador, ultimosPagosCliente, dividirPorPago, pagoVarios, saldoTrasEditar } from './cobro-consumo';
 
 const ahora = new Date('2026-12-12T15:00:00Z');
 
@@ -91,5 +91,20 @@ describe('pagado y sin pagar', () => {
     const lista = [c('b', 5000, 5000, '2026-12-02'), c('a', 10000, 4000, '2026-12-01')];
     expect(pagoVarios(lista, 9000, 'efectivo').map(x => x.cambios.saldo)).toEqual([0, 0]);
     expect(pagoVarios(lista, 6000, 'nequi').map(x => x.cambios.saldo)).toEqual([0, 3000]);
+  });
+});
+
+describe('editar un consumo con abonos', () => {
+  const c = (monto: number, saldo: number, estado = 'activo') => ({ monto, saldo, estado }) as never;
+
+  it('lo abonado sigue descontado', () => {
+    expect(saldoTrasEditar(c(10000, 4000), 12000)).toEqual({ monto: 12000, saldo: 6000, estado: 'activo' });
+    expect(saldoTrasEditar(c(10000, 4000), 10000).saldo).toBe(4000);
+    expect(saldoTrasEditar(c(10000, 10000), 8000).saldo).toBe(8000);
+  });
+
+  it('si el valor nuevo ya estaba cubierto queda pagado, y lo pagado sigue pagado', () => {
+    expect(saldoTrasEditar(c(10000, 4000), 5000)).toEqual({ monto: 5000, saldo: 0, estado: 'pagado' });
+    expect(saldoTrasEditar(c(10000, 0, 'descontado'), 20000)).toEqual({ monto: 20000, saldo: 0, estado: 'descontado' });
   });
 });
