@@ -17,8 +17,9 @@ export function AnalisisNegocio({ formatCurrency }: { formatCurrency: (v: number
 
     return (
         <>
+        <PorPagarYCierre parte="quincena" formatCurrency={formatCurrency} />
         <CapitalFuncionar modo="analisis" bovedas={bovedas} formatCurrency={formatCurrency} onCambio={recargar} usuario={usuario?.nombre || 'Administrador'} />
-        <PorPagarYCierre tengo={bovedas.reduce((s, b) => s + b.saldo, 0)} formatCurrency={formatCurrency} />
+        <PorPagarYCierre parte="porpagar" tengo={bovedas.reduce((s, b) => s + b.saldo, 0)} formatCurrency={formatCurrency} />
         </>
     );
 }

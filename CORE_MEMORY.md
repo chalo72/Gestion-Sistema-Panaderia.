@@ -1,6 +1,10 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Quincena arriba en Gestión de Control
+
+- La tarjeta «Quincena 1/2 de <mes>» va primero y lista los días sin venta anotada.
+
 ## 2026-12-29 — Chulitos de pago
 
 - En «Cierre de quincena» y «Por pagar», marcar un fijo crea el gasto pagado (src/lib/chulo.ts); desmarcar lo anula. No mueve cajas.
