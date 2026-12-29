@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react';
 import { db } from '@/lib/database';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { hoyLocal } from '@/lib/fecha-local';
-import { ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
+import { calcularUtilidad, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
+import type { Pago } from '@/lib/capital-funcionar';
+import type { Gasto } from '@/types';
 import { GUARDAR_SUGERIDO, temporadaDe, termometro } from '@/lib/termometro';
-import { cuentaFicha, type Renglon } from '@/lib/ficha-negocio';
+import { cuentaFicha, salidoDeMas, ventaPorDia, type Renglon } from '@/lib/ficha-negocio';
 
-export function FichaNegocio({ nomina, compromisos, proveedores, otros, faltan, formatCurrency }: {
+export function FichaNegocio({ nomina, compromisos, proveedores, otros, gastos, pagos, listaProveedores, debe, faltan, formatCurrency }: {
     nomina: Renglon[];
     compromisos: Renglon[];
     proveedores: Renglon[];
     otros: Renglon[];
+    gastos: Gasto[];
+    pagos: Pago[];
+    listaProveedores: { id: string; nombre: string }[];
+    debe: { nomina: number; fijos: number; otros: number };
     /** Lo que «Mi capital» todavía no sabe. */
     faltan: string[];
     formatCurrency: (v: number) => string;
@@ -38,8 +44,13 @@ export function FichaNegocio({ nomina, compromisos, proveedores, otros, faltan, 
         ['p', 'Proveedores', proveedores],
         ['o', 'Otros gastos', otros],
     ];
+    // Lo anotado en los últimos 14 días manda si fue más que lo normal (igual que el semáforo).
+    const u = calcularUtilidad({ ventas, gastos, pagos, proveedores: listaProveedores, debe, hoy });
+    const deMas = salidoDeMas(u.costos.nomina + u.costos.fijos + u.costos.otros, grupos.reduce((s, [, , l]) => s + suma(l), 0));
+    if (deMas) grupos.push(['x', 'Salió de más (según lo anotado)', [{ nombre: 'Por encima de lo normal, en los últimos 14 días', monto: deMas }]]);
     const costo = grupos.reduce((s, [, , l]) => s + suma(l), 0);
     const t = termometro(ventas, costo, hoy);
+    const promedio = ventaPorDia(t.dias);
     const sinDatos = faltan.filter((f) => /n[oó]mina|arriendo|insumos/i.test(f));
     // Falta el valor de algún proveedor: la cuenta sale, avisando que el gasto real es mayor.
     const sinValor = faltan.filter((f) => /cuánto pagas/i.test(f));
@@ -47,7 +58,7 @@ export function FichaNegocio({ nomina, compromisos, proveedores, otros, faltan, 
     const temporada = temporadaDe(hoy);
     let pct = GUARDAR_SUGERIDO[temporada];
     try { pct = JSON.parse(localStorage.getItem('dp_guardar_pct') || '{}')[temporada] ?? pct; } catch { /* queda la propuesta */ }
-    const c = cuentaFicha({ costo, promedioDia: t.promedio, pct, confiable });
+    const c = cuentaFicha({ costo, promedioDia: promedio, pct, confiable });
     const rojo = 'text-rose-600 dark:text-rose-400';
     const verde = 'text-emerald-600 dark:text-emerald-400';
 
@@ -90,7 +101,7 @@ export function FichaNegocio({ nomina, compromisos, proveedores, otros, faltan, 
             {fila('Total que necesitas', formatCurrency(costo), true)}
 
             {titulo('2. Lo que vendes')}
-            {fila(`Al día (promedio de ${t.conVenta} de 14 días)`, formatCurrency(t.promedio))}
+            {fila(`Al día (14 días; ${t.conVenta} con venta)`, formatCurrency(promedio))}
             {fila('En una quincena sería', formatCurrency(c.ventaQuincena))}
 
             {titulo('3. Para que funcione')}

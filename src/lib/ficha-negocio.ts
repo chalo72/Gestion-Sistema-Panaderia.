@@ -7,8 +7,29 @@ export interface Renglon { nombre: string; detalle?: string; monto: number }
 /** Si la lista no suma lo mismo que el total de la app, la diferencia se muestra: nada queda escondido. */
 export function cuadrar(lista: Renglon[], total: number, resto: string): Renglon[] {
     const dif = Math.round(total - lista.reduce((s, x) => s + x.monto, 0));
-    if (!lista.length) return total > 0 ? [{ nombre: resto, monto: total }] : [];
+    if (!lista.length) return Math.abs(total) >= 100 ? [{ nombre: resto, monto: total }] : [];
     return Math.abs(dif) < 100 ? lista : [...lista, { nombre: resto, monto: dif }];
+}
+
+/** Venta por día contando TODOS los días: el que no se abrió (o no se anotó) vale cero. */
+export const ventaPorDia = (dias: { venta: number | null }[]) =>
+    dias.length ? Math.round(dias.reduce((s, x) => s + (x.venta || 0), 0) / dias.length) : 0;
+
+/** Si lo que de verdad salió pasa de lo normal, la diferencia también es gasto. */
+export const salidoDeMas = (salido: number, costoNormal: number) => {
+    const dif = Math.round(salido - costoNormal);
+    return dif >= 1000 ? dif : 0;
+};
+
+/** Dos proveedores con el mismo nombre comparten presupuesto o valor escrito: se cuentan una vez. */
+export function unaVez<T extends { nombre: string; compartido: boolean }>(lista: T[]): T[] {
+    const vistos = new Set<string>();
+    return lista.filter((x) => {
+        const clave = x.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        if (x.compartido && vistos.has(clave)) return false;
+        vistos.add(clave);
+        return true;
+    });
 }
 
 export function cuentaFicha(p: { costo: number; promedioDia: number; pct: number; confiable: boolean }) {

@@ -18,7 +18,7 @@ import { enTemporadaBaja, leerPresupuestos, proveedorDe, quincenaDe } from '@/li
 import { UtilidadSemaforo } from '@/components/boveda/UtilidadSemaforo';
 import { Termometro } from '@/components/boveda/Termometro';
 import { FichaNegocio } from '@/components/boveda/FichaNegocio';
-import { cuadrar } from '@/lib/ficha-negocio';
+import { cuadrar, unaVez } from '@/lib/ficha-negocio';
 import type { Gasto, Trabajador } from '@/types';
 
 const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
@@ -226,13 +226,14 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
     };
 
     // Ficha del negocio: los mismos valores de esta tarjeta, renglón por renglón.
-    const fichaProveedores = conDatos.filter((p) => p.quincena > 0).map((p) => ({
+    const fichaProveedores = unaVez(conDatos.filter((p) => p.quincena > 0).map((p) => ({
+        compartido: p.tope !== undefined || !!p.fila,
         nombre: p.nombre,
         detalle: p.tope ? 'Fijo: el de Presupuestos'
             : p.fila ? `Fijo: ${p.fila.cada === 'semana' ? 'cada semana' : p.fila.cada === 'mes' ? 'cada mes' : 'cada quincena'}`
                 : `Variable: cerca de ${formatCurrency(Math.round(p.quincena / 2))} por semana`,
         monto: p.quincena,
-    }));
+    })));
     const fichaOtros = [
         ...datos.filas.filter((f) => !esProveedor(f.concepto) && !mismoNombre(f.concepto, 'Colchón') && !topes.some((t) => mismoNombre(t.nombre, f.concepto)))
             .map((f) => ({ nombre: f.concepto || 'Sin nombre', monto: porQuincena(f) })),
@@ -247,9 +248,11 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
                     <FichaNegocio
                         faltan={r.faltan} formatCurrency={formatCurrency}
                         nomina={cuadrar(datos.nomina !== undefined ? [] : activos.map((t) => ({ nombre: t.nombre, detalle: OFICIO[t.rol] || t.rol, monto: Math.round((Number(t.salarioBase) || 0) / 2) })), r.nomina, 'Nómina')}
-                        compromisos={cuadrar(datos.fijos !== undefined ? [] : compromisos.map((c) => ({ nombre: c.nombre, detalle: CADA[c.frecuencia || 'mensual'], monto: Math.round(compromisoAMensual(c) / 2) })), r.fijos, 'Arriendo y servicios')}
+                        compromisos={cuadrar(datos.fijos !== undefined ? [] : compromisos.map((c) => ({ nombre: c.nombre, detalle: `${formatCurrency(c.monto)} ${CADA[c.frecuencia || 'mensual'] || 'al mes'}; aquí lo de la quincena`, monto: Math.round(compromisoAMensual(c) / 2) })), r.fijos, 'Arriendo y servicios')}
                         proveedores={fichaProveedores}
                         otros={cuadrar(fichaOtros, costoOtros - fichaProveedores.reduce((s, x) => s + x.monto, 0), 'Otros')}
+                        gastos={gastos} pagos={pagos} listaProveedores={proveedores}
+                        debe={{ nomina: r.nomina, fijos: r.fijos, otros: costoOtros }}
                     />
                 )}
                 {modo === 'analisis' && (
