@@ -4,7 +4,7 @@
 import { dia, estaPagado, repiteNomina, type Pago } from '@/lib/capital-funcionar';
 import { claveCicloCompromiso, diasObjetivoCompromiso, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
-import { proveedorDe, proximosPagos, type Presupuesto } from '@/lib/presupuesto';
+import { limiteDe, proveedorDe, proximosPagos, type Presupuesto } from '@/lib/presupuesto';
 import type { CompromisoFijo } from '@/types';
 
 interface GastoMin {
@@ -94,11 +94,20 @@ export function porPagar(p: {
         }
     }
 
-    // 3. Lo presupuestado con día de llegada. Si ya se le debe, la deuda habla por él.
-    const planeado: PorPagar[] = proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin)
-        .filter((x) => !p.gastos.some((g) => g.estado === 'pendiente' && !!x.proveedorId && g.proveedorId === x.proveedorId))
-        .map((x) => ({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto: x.monto, fecha: x.fecha }));
-    const conDia = new Set((p.presupuestos || []).filter((x) => x.diaPago).map((x) => proveedorDe(x, p.proveedores)?.id));
+    // 3. Lo presupuestado con día de llegada. Lo que ya se le debe se descuenta para no sumarlo dos veces.
+    const porDescontar = new Map<string, number>();
+    for (const d of deudas) {
+        const id = p.gastos.find((g) => g.id === d.id)?.proveedorId;
+        if (id && !d.pagadaEl) porDescontar.set(id, (porDescontar.get(id) || 0) + d.monto);
+    }
+    const planeado: PorPagar[] = [];
+    for (const x of proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+        const deuda = porDescontar.get(x.proveedorId || '') || 0;
+        const usa = Math.min(deuda, x.monto);
+        if (usa) porDescontar.set(x.proveedorId as string, deuda - usa);
+        if (x.monto - usa > 0) planeado.push({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto: x.monto - usa, fecha: x.fecha });
+    }
+    const conDia = new Set((p.presupuestos || []).filter((x) => x.diaPago && limiteDe(x, !!p.temporadaBaja)).map((x) => proveedorDe(x, p.proveedores)?.id));
 
     // 4. Proveedores que cobran seguido: cuándo suele tocar, según lo pagado en 8 semanas.
     const costumbre: PorPagar[] = [];

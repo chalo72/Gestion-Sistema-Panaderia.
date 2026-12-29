@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
 import { estadoPresupuesto, proximosPagos, quincenaDe, type Presupuesto } from './presupuesto';
 import { calcularCapital, dia, type Pago } from './capital-funcionar';
+import { porPagar } from './cierre-mes';
 
 const provs = [{ id: 'p1', nombre: 'Postobón' }];
 const base: Presupuesto = { id: 'a', proveedor: 'postobon', monto: 700000, frecuencia: 'Semanal' };
@@ -25,6 +26,23 @@ describe('presupuesto', () => {
         const fechas = (pagos: Pago[]) => proximosPagos([p], pagos, provs, HOY, false, dia(HOY) + 15).map((x) => [x.fecha, x.monto]);
         expect(fechas([])).toEqual([['2026-12-11', 700000], ['2026-12-18', 700000]]);
         expect(fechas([pago('2026-12-07', 700000)])).toEqual([['2026-12-18', 700000]]);
+    });
+
+    it('dos renglones del mismo proveedor no usan el mismo pago', () => {
+        const dos = [{ ...base, diaPago: 'Viernes' }, { ...base, id: 'b', monto: 600000, diaPago: 'Viernes' }];
+        const pagos = [pago('2026-12-07', 700000)];
+        expect(dos.map((p) => estadoPresupuesto(p, pagos, provs, HOY, false, dos).estado)).toEqual(['pagado', 'pendiente']);
+        expect(proximosPagos(dos, pagos, provs, HOY, false, dia(HOY) + 2).map((x) => x.monto)).toEqual([600000]);
+    });
+
+    it('una deuda no borra lo presupuestado', () => {
+        const lista = (gastos: never[], pagos: Pago[]) => porPagar({
+            gastos, pagos, proveedores: provs, compromisos: [], trabajadores: [], hoy: HOY,
+            presupuestos: [{ ...base, diaPago: 'Viernes' }],
+        }).filter((x) => !x.pagadaEl).map((x) => [x.tipo, x.monto]);
+        const debe = (monto: number) => [{ id: 'g', monto, fecha: '2026-11-02', estado: 'pendiente', categoria: 'Materia Prima', proveedorId: 'p1' }] as never[];
+        expect(lista(debe(20000), [])).toEqual([['deuda', 20000], ['presupuesto', 680000], ['presupuesto', 700000]]);
+        expect(lista(debe(300000), [pago('2026-11-20', 300000)])).toEqual([['presupuesto', 700000], ['presupuesto', 700000]]);
     });
 
     it('manda sobre el promedio y sobre lo escrito en capital, sin sumar doble', () => {

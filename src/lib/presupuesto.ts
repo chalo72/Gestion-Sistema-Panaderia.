@@ -20,7 +20,8 @@ export interface Presupuesto {
 export function leerPresupuestos(): Presupuesto[] {
     try {
         const l = JSON.parse(localStorage.getItem('dp_compras_minimas') || '[]');
-        return Array.isArray(l) ? l : [];
+        // Un renglón dañado no debe tumbar «Por pagar» ni «Necesito».
+        return Array.isArray(l) ? l.filter((x) => x && typeof x.proveedor === 'string') : [];
     } catch {
         return [];
     }
@@ -73,13 +74,21 @@ export function estadoPresupuesto(
     proveedores: ProvMin[],
     hoy: string,
     baja: boolean,
+    /** La lista completa: dos renglones del mismo proveedor no pueden usar el mismo pago. */
+    todos: Presupuesto[] = [p],
 ): EstadoPresupuesto {
     const periodo = periodoDe(p.frecuencia, dia(hoy));
     const id = proveedorDe(p, proveedores)?.id;
     const limite = limiteDe(p, baja);
-    const pagado = id
+    const total = id
         ? pagos.filter((x) => x.proveedorId === id && dia(x.fecha) >= periodo.desde && dia(x.fecha) <= periodo.hasta).reduce((s, x) => s + x.monto, 0)
         : 0;
+    // El pago llena primero los renglones de arriba; lo que sobre queda en el último.
+    const hermanos = id ? todos.filter((x) => proveedorDe(x, proveedores)?.id === id) : [];
+    const puesto = hermanos.findIndex((x) => x.id === p.id);
+    const antes = hermanos.slice(0, Math.max(0, puesto)).reduce((s, x) => s + limiteDe(x, baja), 0);
+    const resto = Math.max(0, total - antes);
+    const pagado = puesto >= 0 && puesto < hermanos.length - 1 ? Math.min(resto, limite) : resto;
     const marcado = p.compradoEn === periodo.clave;
     // Un 10 % de diferencia es la factura de siempre, no pasarse.
     const estado = pagado > limite * 1.1 ? 'pasado'
@@ -105,7 +114,7 @@ export function proximosPagos(
     const ahora = dia(hoy);
     return presupuestos.flatMap((p) => {
         const semana = numeroDeDia(p.diaPago);
-        const e = estadoPresupuesto(p, pagos, proveedores, hoy, baja);
+        const e = estadoPresupuesto(p, pagos, proveedores, hoy, baja, presupuestos);
         if (semana < 0 || !e.limite) return [];
         const proveedorId = proveedorDe(p, proveedores)?.id;
         const fila = (fecha: number, monto: number) =>

@@ -304,7 +304,7 @@ export default function Reportes(props: ReportesProps) {
     const [recepciones, setRecepciones] = useState<never[]>([]);
     useEffect(() => { db.getAllRecepciones().then(r => setRecepciones(r as never)).catch(() => {}); }, [gastos]);
     const pagosProveedor = pagosDeProveedores(gastos as never, recepciones);
-    const estadoDe = (item: any) => estadoPresupuesto(item, pagosProveedor, proveedores || [], hoyLocal(), temporadaBaja);
+    const estadoDe = (item: any) => estadoPresupuesto(item, pagosProveedor, proveedores || [], hoyLocal(), temporadaBaja, presupuestosMinimos);
 
     const savePresCompras = (updated: any[]) => {
         setPresupuestosMinimos(updated);
