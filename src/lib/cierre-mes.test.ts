@@ -93,6 +93,12 @@ describe('fijosDeQuincena', () => {
         expect(de([], 16, 31).falta.map((x) => x.fecha)).toEqual(['2026-12-28']);
     });
 
+    it('no cuenta dos veces un pago tardío de la misma quincena', () => {
+        expect(de(gasto('2026-12-14'), 1, 15, 5)).toEqual({ falta: [], enOtra: [] });
+        const marcado = fijosDeQuincena({ ...base, gastos: gasto('2026-12-14'), compromisos: [{ ...arriendo, ciclosPagados: ['2026-12'] }], mes: '2026-12', desde: 1, hasta: 15 });
+        expect(marcado).toEqual({ falta: [], enOtra: [] });
+    });
+
     it('detecta el pago hecho en la quincena siguiente', () => {
         const r = de(gasto('2026-12-16'), 1, 15, 15);
         expect([r.falta.length, r.enOtra.map((x) => x.monto)]).toEqual([0, [800000]]);

@@ -149,9 +149,17 @@ export function fijosDeQuincena(p: Parameters<typeof porPagar>[0] & { mes: strin
         const f = aDia(dia(g.fecha));
         return f.startsWith(p.mes) && Number(f.slice(8)) >= p.desde && Number(f.slice(8)) <= p.hasta;
     });
-    const falta = vencen(p.gastos, p.compromisos);
-    const enOtra = vencen(aqui, p.compromisos.map((c) => ({ ...c, ciclosPagados: [] })))
-        .filter((x) => !falta.some((f) => f.id === x.id));
+    const sinPagar = vencen(p.gastos, p.compromisos);
+    const sinSuGasto = vencen(aqui, p.compromisos.map((c) => ({ ...c, ciclosPagados: [] })));
+    // Pagado tarde (o temprano) pero dentro de la misma quincena: ya está restado aquí.
+    // Solo cuando el fijo vence una vez en la quincena, para que un pago no cubra dos.
+    const pagadoAqui = (x: PorPagar) => {
+        const c = p.compromisos.find((k) => k.id === x.compromisoId);
+        return !!c && sinSuGasto.filter((y) => y.compromisoId === x.compromisoId).length === 1
+            && aqui.some((g) => estaPagado(g) && pagaElFijo(g, c));
+    };
+    const falta = sinPagar.filter((x) => !pagadoAqui(x));
+    const enOtra = sinSuGasto.filter((x) => !pagadoAqui(x) && !sinPagar.some((f) => f.id === x.id));
     return { falta, enOtra };
 }
 
