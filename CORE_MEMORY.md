@@ -3,7 +3,7 @@
 
 ## 2026-12-29 — «Anotar lo que salió» (pagos rápidos)
 
-- Arriba de Gestión de Control: chulito por proveedor y botones Familia / Mejoras / Insumos sueltos / Rifa; descuenta de la caja o solo anota. No mueve inventario.
+- Arriba de Gestión de Control: chulito por proveedor y botones Familia / Mejoras / Insumos sueltos / Otros; descuenta de la caja o solo anota. No mueve inventario.
 - La nube (Supabase) sigue apagada por facturas sin pagar.
 
 ## 2026-12-29 — Otro turno de una caja ya cerrada
