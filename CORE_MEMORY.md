@@ -1,6 +1,11 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-28 — Cuentas por quincena
+
+- «Cierre de quincena» (1–15 / 16–fin): cada pago en la quincena de su fecha, «falta pagar», comparación y cuánto guardar al cerrar.
+- El termómetro lista quincena por quincena; «Para guardar» pasó al cierre.
+
 ## 2026-12-28 — Aviso de registro pendiente y cierre del mes incompleto
 
 - Inicio avisa días sin venta, turnos que faltan y cajas sin cerrar (últimos 7 días, `src/lib/registro-pendiente.ts`; `dp_dias_sin_abrir`).

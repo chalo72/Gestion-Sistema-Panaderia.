@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Input } from '@/components/ui/input';
 import { db } from '@/lib/database';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { hoyLocal } from '@/lib/fecha-local';
 import type { Pago } from '@/lib/capital-funcionar';
-import { cierreDelMes } from '@/lib/cierre-mes';
-import { calcularUtilidad, salidasSinAnotar, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
-import { GUARDAR_SUGERIDO, mesesAtras, temporadaDe, termometro, veredicto } from '@/lib/termometro';
+import { cierreDelMes, quincenaAnterior, rangoQuincena, type Quincena } from '@/lib/cierre-mes';
+import { calcularUtilidad, ventasPorDia, DIAS_MINIMOS } from '@/lib/utilidad';
+import { temporadaDe, termometro, veredicto } from '@/lib/termometro';
 import type { Gasto } from '@/types';
 
 const fechaCorta = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' });
 const nombreMes = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
-const CLAVE = 'dp_guardar_pct';
 
 const VEREDICTO = {
     'faltan-dias': ['Faltan días por anotar', 'bg-slate-400'],
@@ -21,31 +19,25 @@ const VEREDICTO = {
     caliente: ['Caliente: vas bien', 'bg-emerald-500'],
 } as const;
 
-export function Termometro({ gastos, pagos, proveedores, debe, faltan, tengo, formatCurrency }: {
+export function Termometro({ gastos, pagos, proveedores, debe, faltan, formatCurrency }: {
     gastos: Gasto[];
     pagos: Pago[];
     proveedores: { id: string; nombre: string }[];
     debe: { nomina: number; fijos: number; otros: number };
     /** Lo que «Mi capital» todavía no sabe. */
     faltan: string[];
-    tengo: number;
     formatCurrency: (v: number) => string;
 }) {
     const hoy = hoyLocal();
     const temporada = temporadaDe(hoy);
     const [ventas, setVentas] = useState<Map<number, number> | null>(null);
-    const [sinAnotar, setSinAnotar] = useState(0);
     const [verDias, setVerDias] = useState(false);
     const [verMeses, setVerMeses] = useState(false);
-    const [pcts, setPcts] = useState<Record<string, number>>(() => {
-        try { return { ...GUARDAR_SUGERIDO, ...JSON.parse(localStorage.getItem(CLAVE) || '{}') }; } catch { return { ...GUARDAR_SUGERIDO }; }
-    });
 
     useEffect(() => {
         const cargar = () => {
             db.getAllSesionesCaja().then((c) => {
                 setVentas(ventasPorDia(c as never, getVentasDiarias()));
-                setSinAnotar(salidasSinAnotar(c as never, hoyLocal()));
             }).catch(() => {});
         };
         cargar();
@@ -61,18 +53,16 @@ export function Termometro({ gastos, pagos, proveedores, debe, faltan, tengo, fo
     const juicio = veredicto({ grados: t.grados, conVenta: t.conVenta, minimos: DIAS_MINIMOS, utilidad: u.utilidad, ventas: u.ventas, incompleto });
     const confiable = juicio !== 'faltan-dias' && juicio !== 'faltan-gastos';
     const [estado, color] = VEREDICTO[juicio];
-    // Lo que ya se sacó para la casa no se puede guardar otra vez.
-    const libre = u.utilidad - u.casa;
-    const pct = pcts[temporada];
-    const guardar = confiable && libre > 0 ? Math.round((libre * pct) / 100) : 0;
-    const cambiarPct = (texto: string) => {
-        const nuevo = { ...pcts, [temporada]: Math.min(100, Math.max(0, Number(texto.replace(/\D/g, '')) || 0)) };
-        setPcts(nuevo);
-        localStorage.setItem(CLAVE, JSON.stringify(nuevo));
-    };
-    const meses = mesesAtras(hoy, 8)
-        .map((mes) => ({ mes, ...cierreDelMes({ mes, ventas, gastos, pagos }) }))
-        .filter((m) => m.ventas > 0 || m.gastado > 0);
+    // Las últimas 8 quincenas, de la de hoy hacia atrás.
+    const cuales: { mes: string; q: Quincena }[] = [{ mes: hoy.slice(0, 7), q: Number(hoy.slice(8)) <= 15 ? 1 : 2 }];
+    while (cuales.length < 8) cuales.push(quincenaAnterior(cuales[cuales.length - 1].mes, cuales[cuales.length - 1].q));
+    const quincenas = cuales.map(({ mes, q }, i) => {
+        const r = rangoQuincena(mes, q);
+        return {
+            id: `${mes}-${q}`, mes, ...r, enCurso: i === 0,
+            ...cierreDelMes({ mes, ventas, gastos, pagos, desdeDia: r.desde, hastaDia: r.hasta }),
+        };
+    }).filter((x) => x.ventas > 0 || x.gastado > 0);
 
     const fila = (nombre: string, valor: string, clase = '') => (
         <div className="flex justify-between gap-2 py-1 text-sm">
@@ -117,51 +107,18 @@ export function Termometro({ gastos, pagos, proveedores, debe, faltan, tengo, fo
                 </div>
             )}
 
-            <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 space-y-1">
-                <p className="text-xs font-black uppercase tracking-widest text-slate-500">Para guardar (últimos 14 días)</p>
-                {!confiable ? (
-                    <p className="text-sm">
-                        {juicio === 'faltan-dias' ? 'Todavía no se puede saber: cierra las cajas todos los días.' : `Todavía no se puede saber: falta anotar ${faltan.join(', ')}.`}
-                    </p>
-                ) : libre <= 0 ? (
-                    <p className="text-sm font-black text-rose-600 dark:text-rose-400">
-                        No queda para guardar: {u.utilidad <= 0 ? `faltaron ${formatCurrency(-u.utilidad)}` : 'la utilidad ya se sacó para la casa'}.
-                    </p>
-                ) : (
-                    <>
-                        {fila('Utilidad', formatCurrency(u.utilidad))}
-                        {u.casa > 0 && fila('Sacaste para la casa', formatCurrency(-u.casa))}
-                        {sinAnotar > 0 && (
-                            <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                                Ojo: salieron {formatCurrency(sinAnotar)} de las cajas sin anotar. Si fueron pagos, guarda menos.
-                            </p>
-                        )}
-                        <label className="flex items-center justify-between gap-2 text-sm">
-                            Guardar de cada 100
-                            <Input className="w-20 h-9 rounded-xl text-right font-black" inputMode="numeric" value={pct || ''} onChange={(e) => cambiarPct(e.target.value)} />
-                        </label>
-                        {fila('Guarda', formatCurrency(guardar), 'text-emerald-700 dark:text-emerald-400 text-base')}
-                        {fila('Queda libre', formatCurrency(libre - guardar))}
-                        {tengo < debe.nomina + debe.fijos + debe.otros && (
-                            <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                                Ojo: en las cajas hay menos de lo que necesita la quincena. Primero completa eso y después guarda.
-                            </p>
-                        )}
-                        <p className="text-xs text-slate-500">El porcentaje es una propuesta: cámbialo. La app no mueve plata sola.</p>
-                    </>
-                )}
-            </div>
-
-            <button type="button" className={enlace} onClick={() => setVerMeses(!verMeses)}>{verMeses ? 'Ocultar los meses' : 'Ver mes por mes y temporada'}</button>
+            <button type="button" className={enlace} onClick={() => setVerMeses(!verMeses)}>{verMeses ? 'Ocultar las quincenas' : 'Ver quincena por quincena'}</button>
             {verMeses && (
                 <div className="space-y-2">
-                    {meses.map((m) => (
-                        <div key={m.mes} className="border-b border-slate-100 dark:border-slate-800 pb-1">
-                            <p className="text-sm font-black">{nombreMes(m.mes)} {m.mes.endsWith('-12') ? '🔥' : m.mes.endsWith('-01') ? '🔥 hasta el 15' : ''}{m.mes === hoy.slice(0, 7) ? ' (va a medias)' : ''}</p>
+                    {quincenas.map((m) => (
+                        <div key={m.id} className="border-b border-slate-100 dark:border-slate-800 pb-1">
+                            <p className="text-sm font-black">
+                                {m.desde} al {m.hasta} de {nombreMes(m.mes)} {temporadaDe(`${m.mes}-${String(m.desde).padStart(2, '0')}`) === 'alta' ? '🔥' : ''}{m.enCurso ? ' (va a medias)' : ''}
+                            </p>
                             {fila(`Vendí (${m.diasConVenta} días anotados)`, formatCurrency(m.ventas))}
                             {fila('Gasté', formatCurrency(m.gastado))}
                             {fila(m.resultado < 0 ? 'Faltó' : 'Quedó', formatCurrency(Math.abs(m.resultado)), m.resultado < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400')}
-                            {(m.diasConVenta < 20 || !m.nomina) && <p className="text-xs text-amber-700 dark:text-amber-400">Incompleto: no sirve para comparar.</p>}
+                            {!m.enCurso && (m.diasConVenta < 12 || !m.nomina || !m.proveedores) && <p className="text-xs text-amber-700 dark:text-amber-400">Incompleto: no sirve para comparar.</p>}
                         </div>
                     ))}
                 </div>

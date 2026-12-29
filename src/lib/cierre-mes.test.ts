@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cierreDelMes, porPagar } from './cierre-mes';
+import { cierreDelMes, porPagar, fijosDeQuincena, quincenaAnterior, rangoQuincena } from './cierre-mes';
 import { dia, type Pago } from './capital-funcionar';
 import type { CompromisoFijo } from '@/types';
 
@@ -60,6 +60,49 @@ describe('casos que encontró la revisión', () => {
         const gastos = [{ id: 'g', monto: 50000, fecha: '2026-12-02', estado: 'pendiente', categoria: 'Materia Prima', proveedorId: 'p1' }];
         expect(porPagar({ ...base, gastos, pagos: [pago('1', '2026-12-08', 50000)] })[0].pagadaEl).toBe('2026-12-08');
         expect(porPagar({ ...base, gastos, pagos: [pago('1', '2026-12-01', 50000)] })[0].pagadaEl).toBeUndefined();
+    });
+});
+
+describe('quincenas', () => {
+    it('parte el mes en 1–15 y 16–fin, y sabe cuál fue la anterior', () => {
+        expect([rangoQuincena('2026-12', 2), rangoQuincena('2027-02', 2).hasta]).toEqual([{ desde: 16, hasta: 31 }, 28]);
+        expect([quincenaAnterior('2027-01', 1), quincenaAnterior('2027-01', 2)]).toEqual([{ mes: '2026-12', q: 2 }, { mes: '2027-01', q: 1 }]);
+    });
+
+    it('cada pago cae en la quincena de su fecha', () => {
+        const gastos = [
+            { id: 'a', monto: 800000, fecha: '2026-12-05', categoria: 'Arriendo' },
+            { id: 'b', monto: 90000, fecha: '2026-12-20', categoria: 'Servicios' },
+        ];
+        const de = (q: 1 | 2) => cierreDelMes({ mes: '2026-12', ventas: new Map(), gastos, pagos: [], desdeDia: rangoQuincena('2026-12', q).desde, hastaDia: rangoQuincena('2026-12', q).hasta }).fijos;
+        expect([de(1), de(2)]).toEqual([800000, 90000]);
+    });
+
+    it('avisa lo que vence en la segunda quincena aunque falten más de 15 días', () => {
+        const lista = porPagar({ ...base, hoy: '2026-12-01', dias: 31, compromisos: [{ ...arriendo, diaDeCobro: 28 }] });
+        expect(lista.map((x) => x.fecha)).toContain('2026-12-28');
+    });
+});
+
+describe('fijosDeQuincena', () => {
+    const de = (gastos: never[], desde: number, hasta: number, dia = 28) =>
+        fijosDeQuincena({ ...base, gastos, compromisos: [{ ...arriendo, diaDeCobro: dia }], hoy: '2027-01-02', mes: '2026-12', desde, hasta });
+    const gasto = (fecha: string) => [{ id: 'g', monto: 800000, fecha, categoria: 'Arriendo' }] as never[];
+
+    it('sigue avisando lo que quedó sin pagar cuando ya cambió el mes', () => {
+        expect(de([], 16, 31).falta.map((x) => x.fecha)).toEqual(['2026-12-28']);
+    });
+
+    it('no cuenta dos veces un pago tardío de la misma quincena', () => {
+        expect(de(gasto('2026-12-14'), 1, 15, 5)).toEqual({ falta: [], enOtra: [] });
+        const marcado = fijosDeQuincena({ ...base, gastos: gasto('2026-12-14'), compromisos: [{ ...arriendo, ciclosPagados: ['2026-12'] }], mes: '2026-12', desde: 1, hasta: 15 });
+        expect(marcado).toEqual({ falta: [], enOtra: [] });
+    });
+
+    it('detecta el pago hecho en la quincena siguiente', () => {
+        const r = de(gasto('2026-12-16'), 1, 15, 15);
+        expect([r.falta.length, r.enOtra.map((x) => x.monto)]).toEqual([0, [800000]]);
+        expect(de(gasto('2026-12-15'), 1, 15, 15)).toEqual({ falta: [], enOtra: [] });
     });
 });
 

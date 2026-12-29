@@ -233,7 +233,7 @@ export function CapitalFuncionar({ modo, bovedas, formatCurrency, onCambio, usua
                 )}
                 {modo === 'analisis' && (
                     <Termometro
-                        gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} tengo={r.tengo} formatCurrency={formatCurrency}
+                        gastos={gastos} pagos={pagos} proveedores={proveedores} faltan={r.faltan} formatCurrency={formatCurrency}
                         debe={{ nomina: r.nomina, fijos: r.fijos, otros: r.necesito - r.nomina - r.fijos - ahorro }}
                     />
                 )}

@@ -54,9 +54,11 @@ export function porPagar(p: {
     hoy: string;
     presupuestos?: Presupuesto[];
     temporadaBaja?: boolean;
+    /** Cuánto mirar hacia adelante. */
+    dias?: number;
 }): PorPagar[] {
     const hoy = dia(p.hoy);
-    const fin = hoy + DIAS_ADELANTE;
+    const fin = hoy + (p.dias ?? DIAS_ADELANTE);
     const nombreProveedor = (id?: string) => p.proveedores.find((x) => x.id === id)?.nombre;
 
     // 1. Lo anotado como pendiente (compras a crédito). No se sabe el plazo: la fecha es desde cuándo se debe.
@@ -135,6 +137,32 @@ export function porPagar(p: {
     return [...deudas, ...fijos, ...planeado, ...costumbre].sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
+/**
+ * Arriendo, servicios y cuotas que vencen en una quincena (también de meses pasados).
+ * `falta`: sin pagar. `enOtra`: pagado fuera de la quincena o marcado sin anotar el gasto.
+ */
+export function fijosDeQuincena(p: Parameters<typeof porPagar>[0] & { mes: string; desde: number; hasta: number }) {
+    const vencen = (gastos: GastoMin[], compromisos: CompromisoFijo[]) =>
+        porPagar({ ...p, gastos, compromisos, hoy: `${p.mes}-01`, dias: 31, presupuestos: [] })
+            .filter((x) => x.tipo === 'fijo' && x.fecha.startsWith(p.mes) && Number(x.fecha.slice(8)) >= p.desde && Number(x.fecha.slice(8)) <= p.hasta);
+    const aqui = p.gastos.filter((g) => {
+        const f = aDia(dia(g.fecha));
+        return f.startsWith(p.mes) && Number(f.slice(8)) >= p.desde && Number(f.slice(8)) <= p.hasta;
+    });
+    const sinPagar = vencen(p.gastos, p.compromisos);
+    const sinSuGasto = vencen(aqui, p.compromisos.map((c) => ({ ...c, ciclosPagados: [] })));
+    // Pagado tarde (o temprano) pero dentro de la misma quincena: ya está restado aquí.
+    // Solo cuando el fijo vence una vez en la quincena, para que un pago no cubra dos.
+    const pagadoAqui = (x: PorPagar) => {
+        const c = p.compromisos.find((k) => k.id === x.compromisoId);
+        return !!c && sinSuGasto.filter((y) => y.compromisoId === x.compromisoId).length === 1
+            && aqui.some((g) => estaPagado(g) && pagaElFijo(g, c));
+    };
+    const falta = sinPagar.filter((x) => !pagadoAqui(x));
+    const enOtra = sinSuGasto.filter((x) => !pagadoAqui(x) && !sinPagar.some((f) => f.id === x.id));
+    return { falta, enOtra };
+}
+
 export interface ResumenMes {
     ventas: number;
     diasConVenta: number;
@@ -149,18 +177,34 @@ export interface ResumenMes {
     sinFecha: number;
 }
 
-/** El mes AAAA-MM, solo con lo anotado; `hastaDia` sirve para comparar un mes a medias con los mismos días. */
+export type Quincena = 1 | 2;
+
+/** Días que cubre cada quincena: 1 al 15 y 16 a fin de mes. */
+export function rangoQuincena(mes: string, q: Quincena): { desde: number; hasta: number } {
+    const [a, m] = mes.split('-').map(Number);
+    return q === 1 ? { desde: 1, hasta: 15 } : { desde: 16, hasta: new Date(Date.UTC(a, m, 0)).getUTCDate() };
+}
+
+export function quincenaAnterior(mes: string, q: Quincena): { mes: string; q: Quincena } {
+    if (q === 2) return { mes, q: 1 };
+    const [a, m] = mes.split('-').map(Number);
+    return { mes: new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 7), q: 2 };
+}
+
+/** El mes AAAA-MM (o una parte), solo con lo anotado. */
 export function cierreDelMes(p: {
     mes: string;
     ventas: Map<number, number>;
     gastos: GastoMin[];
     pagos: Pago[];
+    desdeDia?: number;
     hastaDia?: number;
 }): ResumenMes {
+    const desde = p.desdeDia ?? 1;
     const hasta = p.hastaDia ?? 31;
     const enMes = (fecha: string) => {
         const d = aDia(dia(fecha));
-        return d.startsWith(p.mes) && Number(d.slice(8)) <= hasta;
+        return d.startsWith(p.mes) && Number(d.slice(8)) >= desde && Number(d.slice(8)) <= hasta;
     };
     const delMes = [...p.ventas].filter(([d]) => enMes(aDia(d)));
     const suma = (l: { monto: number }[]) => Math.round(l.reduce((s, x) => s + (Number(x.monto) || 0), 0));
