@@ -16,7 +16,7 @@ interface Caja {
     montoApertura?: number; montoCierre?: number; totalVentas?: number; totalCreditos?: number;
     movimientos?: { id?: string; tipo?: string; monto?: number; motivo?: string; concepto?: string }[];
 }
-interface VentaDia { fecha: string; total: number; totalCredito?: number }
+interface VentaDia { fecha: string; total: number; totalCredito?: number; aparte?: boolean }
 interface GastoMin { monto: number; fecha: string; estado: string; categoria: string; proveedorId?: string }
 
 /** Venta de contado por día: lo mayor entre los cierres de caja y «Ventas del día». */
@@ -31,12 +31,15 @@ export function ventasPorDia(cajas: Caja[], diarias: VentaDia[]): Map<number, nu
     }
     // Los registros a mano de un mismo día (turnos, cajas que faltaban) se suman entre sí.
     const aMano = new Map<number, number>();
+    const aparte = new Map<number, number>(); // otro turno de una caja que ya cerró
     for (const v of diarias) {
         const d = dia(v.fecha);
         const venta = (Number(v.total) || 0) - (Number(v.totalCredito) || 0);
-        if (venta > 0) aMano.set(d, (aMano.get(d) || 0) + venta);
+        const suma = v.aparte ? aparte : aMano;
+        if (venta > 0) suma.set(d, (suma.get(d) || 0) + venta);
     }
     for (const [d, venta] of aMano) deCajas.set(d, Math.max(deCajas.get(d) || 0, venta));
+    for (const [d, venta] of aparte) deCajas.set(d, (deCajas.get(d) || 0) + venta);
     return deCajas;
 }
 

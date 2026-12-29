@@ -17,4 +17,28 @@ export function sinCajasRepetidas(nuevas: string[], anotadas: (Record<string, nu
     return nuevas.length > 0 && anotadas.every((c) => !!c && !Object.entries(c).some(([k, m]) => Number(m) > 0 && nuevasClave.has(clave(k))));
 }
 
+interface CajaDelDia { estado?: string; deletedAt?: string; cajaNombre?: string; totalVentas?: number; totalCreditos?: number; montoApertura?: number; montoCierre?: number; fechaApertura?: string; fechaCierre?: string }
+
+/** Lo que las cajas cerradas de un día ya anotaron, sumado por caja. */
+export function cajasCerradas(
+    sesiones: CajaDelDia[], fecha: string,
+    p: { clave: (s: string) => string; dia: (c: CajaDelDia) => string; cuadre: (c: CajaDelDia) => number },
+): Map<string, { nombre: string; monto: number }> {
+    const mapa = new Map<string, { nombre: string; monto: number }>();
+    for (const c of sesiones) {
+        if (c.estado !== 'cerrada' || c.deletedAt || p.dia(c) !== fecha) continue;
+        const monto = Math.max((Number(c.totalVentas) || 0) - (Number(c.totalCreditos) || 0), p.cuadre(c));
+        if (monto <= 0) continue;
+        const nombre = c.cajaNombre || 'Principal';
+        const clave = p.clave(nombre);
+        mapa.set(clave, { nombre, monto: (mapa.get(clave)?.monto || 0) + monto });
+    }
+    return mapa;
+}
+
+/** La venta de un día: tiquetes; si no, el cuadre; si no, lo anotado. El turno aparte va encima. */
+export function montoDelDia(d: { pos: number; cuadre: number; manual: number; aparte: number }): number {
+    return (d.pos > 0 ? d.pos : d.cuadre > 0 ? d.cuadre : d.manual) + d.aparte;
+}
+
 export const olvidarAtrasado = () => sessionStorage.removeItem(CLAVE);

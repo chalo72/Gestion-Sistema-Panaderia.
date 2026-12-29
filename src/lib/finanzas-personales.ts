@@ -265,7 +265,7 @@ export function deleteVentaDiaria(id: string): void {
  */
 export function upsertCajaEnVentaDiaria(fecha: string, cajaNombre: string, monto: number): VentaDiaria {
   const existentes = getVentasDiarias();
-  const existente = existentes.find(v => v.fecha === fecha);
+  const existente = existentes.find(v => v.fecha === fecha && !v.aparte);
   if (existente) {
     const { total: _total, ...resto } = existente;
     return addVentaDiaria({
@@ -288,7 +288,7 @@ export function upsertCajaEnVentaDiaria(fecha: string, cajaNombre: string, monto
  * ya había: otro turno de la misma caja ese día, o un monto escrito a mano. Nunca baja de 0.
  */
 export function ajustarCajaEnVentaDiaria(fecha: string, cajaNombre: string, delta: number): VentaDiaria {
-  const existente = getVentasDiarias().find(v => v.fecha === fecha);
+  const existente = getVentasDiarias().find(v => v.fecha === fecha && !v.aparte);
   const actual = Number(existente?.cajas?.[cajaNombre]) || 0;
   const nuevo = Math.max(0, Math.round((actual + delta) * 100) / 100);
   return upsertCajaEnVentaDiaria(fecha, cajaNombre, nuevo);
@@ -399,7 +399,7 @@ export function calcularProyeccionQuincena(params: {
   const ventasPOSEfectivo = ventasPeriodo.filter(v => v.metodoPago !== 'credito').reduce((s, v) => s + (Number(v.total) || 0), 0);
 
   const ventasManualesPeriodo = params.ventasDiarias.filter(v =>
-    v.fecha >= inicioCadena && v.fecha <= finCadena && !fechasConPOS.has(v.fecha)
+    v.fecha >= inicioCadena && v.fecha <= finCadena && (v.aparte || !fechasConPOS.has(v.fecha))
   );
   const ventasManualesCredito = ventasManualesPeriodo.reduce((s, v) => s + (Number(v.totalCredito) || 0), 0);
   const ventasManualesEfectivo = ventasManualesPeriodo.reduce((s, v) => s + ((Number(v.total) || 0) - (Number(v.totalCredito) || 0)), 0);
@@ -669,7 +669,7 @@ export function calcularPanoramaSupervivencia(params: {
   const ventasPOS = enPeriodo(params.ventas).reduce((s, v) => s + (Number(v.total) || 0), 0);
   const fechasPOS = new Set(enPeriodo(params.ventas).map(v => v.fecha.slice(0, 10)));
   const ventasMan = enPeriodo(params.ventasDiarias)
-    .filter(v => !fechasPOS.has(v.fecha))
+    .filter(v => v.aparte || !fechasPOS.has(v.fecha))
     .reduce((s, v) => s + (Number(v.total) || 0), 0);
   const ventasPeriodo = ventasPOS + ventasMan;
 

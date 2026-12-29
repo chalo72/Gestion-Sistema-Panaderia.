@@ -157,8 +157,11 @@ export default function Dashboard(props: DashboardProps) {
     }
     try {
       const hoyStr = hoyLocal();
-      const manual = getVentasDiarias().find(v => v.fecha === hoyStr);
-      return { ingresosHoyReal: Number(manual?.total || 0), ingresosEsManual: !!manual };
+      const delDia = getVentasDiarias().filter(v => v.fecha === hoyStr);
+      // El primer cierre del día, más los otros turnos anotados aparte.
+      const manual = delDia.find(v => !v.aparte);
+      const total = Number(manual?.total || 0) + delDia.filter(v => v.aparte).reduce((s, v) => s + (Number(v.total) || 0), 0);
+      return { ingresosHoyReal: total, ingresosEsManual: delDia.length > 0 };
     } catch {
       return { ingresosHoyReal: Number(estadisticas.ingresosHoy || 0), ingresosEsManual: false };
     }

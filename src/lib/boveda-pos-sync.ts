@@ -171,7 +171,10 @@ export const syncArqueoCajasABoveda = (params: {
     turno: string;
     fecha: string;
     usuario: string;
+    aparte?: boolean;
 }): void => {
+    const propia = params.aparte ? '|aparte' : '';
+    const turnoUnico = params.aparte ? params.turno : undefined;
     const motivoBase = `Arqueo de Caja - ${params.turno} (${params.fecha})`;
 
     if (params.cajas) {
@@ -191,7 +194,7 @@ export const syncArqueoCajasABoveda = (params: {
             }
 
             // Lo que el cierre de esa caja ya guardó no se repite.
-            const falta = declararDigital(`${params.fecha}|${claveCaja(nombreCaja)}`, 'arqueo', monto);
+            const falta = declararDigital(`${params.fecha}|${claveCaja(nombreCaja)}${propia}`, 'arqueo', monto, turnoUnico);
             syncIngresoPosABoveda({
                 nombreCaja,
                 monto: falta,
@@ -204,7 +207,9 @@ export const syncArqueoCajasABoveda = (params: {
     }
 
     // Lo que ese día ya entró por los cierres de caja no se repite.
-    const nuevo = declararDigital(params.fecha, 'arqueo', (params.nequi || 0) + (params.transferencia || 0));
+    // Las cajas van en la marca del turno: el Nequi de otra caja es otra plata.
+    const turnoDigital = turnoUnico && `${turnoUnico}|${Object.entries(params.cajas || {}).filter(([, v]) => Number(v) > 0).map(([k]) => claveCaja(k)).sort().join('+')}`;
+    const nuevo = declararDigital(`${params.fecha}${propia}`, 'arqueo', (params.nequi || 0) + (params.transferencia || 0), turnoDigital);
     const nequi = Math.min(params.nequi || 0, nuevo);
     const transferencia = nuevo - nequi;
 
