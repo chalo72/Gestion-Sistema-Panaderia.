@@ -4,6 +4,7 @@
 import { dia, estaPagado, repiteNomina, type Pago } from '@/lib/capital-funcionar';
 import { claveCicloCompromiso, diasObjetivoCompromiso, esCompromisoYaEnNomina } from '@/lib/finanzas-personales';
 import { normalizarCategoriaGasto } from '@/lib/gasto-categoria-inferencia';
+import { leerChulos } from '@/lib/chulo';
 import { limiteDe, proveedorDe, proximosPagos, type Presupuesto } from '@/lib/presupuesto';
 import type { CompromisoFijo } from '@/types';
 
@@ -44,6 +45,7 @@ function pagaElFijo(g: GastoMin, c: CompromisoFijo): boolean {
 }
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export const DIAS_ADELANTE = 15;
+const mismaQuincena = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7) && (Number(a.slice(8)) <= 15) === (Number(b.slice(8)) <= 15);
 
 export function porPagar(p: {
     gastos: GastoMin[];
@@ -79,18 +81,25 @@ export function porPagar(p: {
 
     // 2. Arriendo, servicios y cuotas: este mes (vencidos incluidos) y el que viene.
     const fijos: PorPagar[] = [];
+    // El gasto de un chulito paga solo el vencimiento que se marcó, no otro por parecido.
+    const chulos = leerChulos(p.compromisos);
+    const deChulo = new Set(chulos.map((x) => x.gastoId));
     const base = new Date(`${p.hoy}T12:00:00`);
     for (const c of p.compromisos) {
         if (!c.activo || c.esPropietario || esCompromisoYaEnNomina(c) || repiteNomina(c, p.trabajadores)) continue;
         const pagados = new Set(c.ciclosPagados || []);
         for (const mes of [0, 1]) {
             const cuando = new Date(base.getFullYear(), base.getMonth() + mes, 1, 12);
-            for (const d of diasObjetivoCompromiso(c, cuando.getFullYear(), cuando.getMonth())) {
+            const dias = diasObjetivoCompromiso(c, cuando.getFullYear(), cuando.getMonth());
+            for (const d of dias) {
                 const fecha = `${cuando.getFullYear()}-${String(cuando.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const ciclo = claveCicloCompromiso(c, cuando, d);
                 if (dia(fecha) > fin || pagados.has(ciclo)) continue;
-                const anotado = p.gastos.some((g) => estaPagado(g)
-                    && Math.abs(dia(g.fecha) - dia(fecha)) <= 7 && pagaElFijo(g, c));
+                const anotado = p.gastos.some((g) => estaPagado(g) && (deChulo.has(g.id)
+                    ? chulos.some((x) => x.gastoId === g.id && x.compromisoId === c.id && x.vence === fecha)
+                    // A mano: a 7 días del vencimiento, o en su quincena si ahí vence una sola vez.
+                    : (Math.abs(dia(g.fecha) - dia(fecha)) <= 7 || (dias.filter((o) => (o <= 15) === (d <= 15)).length === 1 && mismaQuincena(aDia(dia(g.fecha)), fecha)))
+                        && pagaElFijo(g, c)));
                 if (!anotado) fijos.push({ id: `${c.id}-${ciclo}`, tipo: 'fijo', nombre: c.nombre, monto: Number(c.monto) || 0, fecha, compromisoId: c.id, ciclo });
             }
         }
@@ -151,12 +160,13 @@ export function fijosDeQuincena(p: Parameters<typeof porPagar>[0] & { mes: strin
     });
     const sinPagar = vencen(p.gastos, p.compromisos);
     const sinSuGasto = vencen(aqui, p.compromisos.map((c) => ({ ...c, ciclosPagados: [] })));
+    const deChulo = new Set(leerChulos(p.compromisos).map((x) => x.gastoId));
     // Pagado tarde (o temprano) pero dentro de la misma quincena: ya está restado aquí.
     // Solo cuando el fijo vence una vez en la quincena, para que un pago no cubra dos.
     const pagadoAqui = (x: PorPagar) => {
         const c = p.compromisos.find((k) => k.id === x.compromisoId);
         return !!c && sinSuGasto.filter((y) => y.compromisoId === x.compromisoId).length === 1
-            && aqui.some((g) => estaPagado(g) && pagaElFijo(g, c));
+            && aqui.some((g) => estaPagado(g) && !deChulo.has(g.id) && pagaElFijo(g, c));
     };
     const falta = sinPagar.filter((x) => !pagadoAqui(x));
     const enOtra = sinSuGasto.filter((x) => !pagadoAqui(x) && !sinPagar.some((f) => f.id === x.id));

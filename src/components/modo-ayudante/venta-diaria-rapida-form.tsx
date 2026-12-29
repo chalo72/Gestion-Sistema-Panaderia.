@@ -145,7 +145,7 @@ export function VentaDiariaRapidaForm(props: Props) {
             const ok = window.confirm(
                 `El ${formVenta.fecha} ya tiene cierre:\n${lista}\n\n` +
                 `¿Agregar además este de "${turno}" por ${fmtPesos(total)}?\n` +
-                `Ojo: si es una caja que ya está anotada ese día, a la Bóveda solo entra lo que pase de lo anterior.`
+                `Escribe solo lo de este turno. Si esa caja se cerró en la app, a la Bóveda puede entrar solo la diferencia.`
             );
             if (!ok) return;
         }
