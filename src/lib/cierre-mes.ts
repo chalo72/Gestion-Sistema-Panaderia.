@@ -94,18 +94,21 @@ export function porPagar(p: {
         }
     }
 
-    // 3. Lo presupuestado con día de llegada. Lo que ya se le debe se descuenta para no sumarlo dos veces.
-    const porDescontar = new Map<string, number>();
-    for (const d of deudas) {
-        const id = p.gastos.find((g) => g.id === d.id)?.proveedorId;
-        if (id && !d.pagadaEl) porDescontar.set(id, (porDescontar.get(id) || 0) + d.monto);
-    }
+    // 3. Lo presupuestado con día de llegada. Una compra a crédito del MISMO periodo ya lo cubre:
+    //    se descuenta para no sumarlo dos veces. Las deudas de otros periodos no tocan lo que viene.
+    const porDescontar = deudas
+        .filter((d) => !d.pagadaEl)
+        .map((d) => ({ prov: p.gastos.find((g) => g.id === d.id)?.proveedorId, fecha: dia(d.fecha), queda: d.monto }));
     const planeado: PorPagar[] = [];
     for (const x of proximosPagos(p.presupuestos || [], p.pagos, p.proveedores, p.hoy, !!p.temporadaBaja, fin).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
-        const deuda = porDescontar.get(x.proveedorId || '') || 0;
-        const usa = Math.min(deuda, x.monto);
-        if (usa) porDescontar.set(x.proveedorId as string, deuda - usa);
-        if (x.monto - usa > 0) planeado.push({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto: x.monto - usa, fecha: x.fecha });
+        let monto = x.monto;
+        for (const d of porDescontar) {
+            if (!x.proveedorId || d.prov !== x.proveedorId || d.fecha < x.periodo.desde || d.fecha > x.periodo.hasta) continue;
+            const usa = Math.min(d.queda, monto);
+            d.queda -= usa;
+            monto -= usa;
+        }
+        if (monto > 0) planeado.push({ id: x.id, tipo: 'presupuesto', nombre: x.nombre, monto, fecha: x.fecha });
     }
     const conDia = new Set((p.presupuestos || []).filter((x) => x.diaPago && limiteDe(x, !!p.temporadaBaja)).map((x) => proveedorDe(x, p.proveedores)?.id));
 

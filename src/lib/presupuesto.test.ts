@@ -35,14 +35,22 @@ describe('presupuesto', () => {
         expect(proximosPagos(dos, pagos, provs, HOY, false, dia(HOY) + 2).map((x) => x.monto)).toEqual([600000]);
     });
 
+    it('semanal y mensual del mismo proveedor no usan el mismo pago', () => {
+        const dos = [{ ...base, id: 'm', monto: 1000000, frecuencia: 'Mensual' }, base];
+        const pagos = [pago('2026-12-01', 700000), pago('2026-12-07', 700000)];
+        expect(dos.map((p) => estadoPresupuesto(p, pagos, provs, HOY, false, dos).pagado)).toEqual([0, 700000]);
+    });
+
     it('una deuda no borra lo presupuestado', () => {
         const lista = (gastos: never[], pagos: Pago[]) => porPagar({
             gastos, pagos, proveedores: provs, compromisos: [], trabajadores: [], hoy: HOY,
             presupuestos: [{ ...base, diaPago: 'Viernes' }],
         }).filter((x) => !x.pagadaEl).map((x) => [x.tipo, x.monto]);
-        const debe = (monto: number) => [{ id: 'g', monto, fecha: '2026-11-02', estado: 'pendiente', categoria: 'Materia Prima', proveedorId: 'p1' }] as never[];
+        const debe = (monto: number, fecha = '2026-12-07') => [{ id: 'g', monto, fecha, estado: 'pendiente', categoria: 'Materia Prima', proveedorId: 'p1' }] as never[];
         expect(lista(debe(20000), [])).toEqual([['deuda', 20000], ['presupuesto', 680000], ['presupuesto', 700000]]);
-        expect(lista(debe(300000), [pago('2026-11-20', 300000)])).toEqual([['presupuesto', 700000], ['presupuesto', 700000]]);
+        // Deudas de otra semana no le quitan nada a lo que viene.
+        expect(lista(debe(700000, '2026-12-04'), [])).toEqual([['deuda', 700000], ['presupuesto', 700000], ['presupuesto', 700000]]);
+        expect(lista(debe(300000, '2026-11-02'), [pago('2026-11-20', 300000)])).toEqual([['presupuesto', 700000], ['presupuesto', 700000]]);
     });
 
     it('manda sobre el promedio y sobre lo escrito en capital, sin sumar doble', () => {

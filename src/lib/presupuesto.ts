@@ -68,6 +68,44 @@ export interface EstadoPresupuesto {
     periodo: Periodo;
 }
 
+const ORDEN: Record<string, number> = { Semanal: 0, Quincenal: 1, Mensual: 2 };
+
+/**
+ * Cuánto de lo pagado al proveedor le corresponde a este renglón. Cada peso se usa una sola vez:
+ * primero los renglones semanales, luego quincenales y mensuales; lo que sobre queda en el último.
+ */
+function loQueLeToca(
+    p: Presupuesto, id: string, periodo: Periodo, pagos: Pago[], proveedores: ProvMin[], baja: boolean, todos: Presupuesto[],
+): number {
+    const hermanos = todos
+        .filter((x) => proveedorDe(x, proveedores)?.id === id)
+        .sort((a, b) => (ORDEN[a.frecuencia || ''] ?? 2) - (ORDEN[b.frecuencia || ''] ?? 2));
+    const libres = pagos.filter((x) => x.proveedorId === id).map((x) => ({ d: dia(x.fecha), queda: x.monto }));
+    const tomar = (per: Periodo, tope: number) => {
+        let lleva = 0;
+        for (const x of libres) {
+            if (x.d < per.desde || x.d > per.hasta) continue;
+            const parte = Math.min(x.queda, tope - lleva);
+            x.queda -= parte;
+            lleva += parte;
+        }
+        return lleva;
+    };
+    const arranque = periodoDe('Mensual', periodo.desde).desde - 7;
+    let mio = 0;
+    for (const [i, h] of hermanos.entries()) {
+        for (let d = arranque; d <= periodo.hasta;) {
+            const per = periodoDe(h.frecuencia, d);
+            const lleva = tomar(per, limiteDe(h, baja));
+            if (h.id === p.id && per.clave === periodo.clave) {
+                mio = lleva + (i === hermanos.length - 1 ? tomar(per, Infinity) : 0);
+            }
+            d = per.hasta + 1;
+        }
+    }
+    return mio;
+}
+
 export function estadoPresupuesto(
     p: Presupuesto,
     pagos: Pago[],
@@ -80,15 +118,7 @@ export function estadoPresupuesto(
     const periodo = periodoDe(p.frecuencia, dia(hoy));
     const id = proveedorDe(p, proveedores)?.id;
     const limite = limiteDe(p, baja);
-    const total = id
-        ? pagos.filter((x) => x.proveedorId === id && dia(x.fecha) >= periodo.desde && dia(x.fecha) <= periodo.hasta).reduce((s, x) => s + x.monto, 0)
-        : 0;
-    // El pago llena primero los renglones de arriba; lo que sobre queda en el último.
-    const hermanos = id ? todos.filter((x) => proveedorDe(x, proveedores)?.id === id) : [];
-    const puesto = hermanos.findIndex((x) => x.id === p.id);
-    const antes = hermanos.slice(0, Math.max(0, puesto)).reduce((s, x) => s + limiteDe(x, baja), 0);
-    const resto = Math.max(0, total - antes);
-    const pagado = puesto >= 0 && puesto < hermanos.length - 1 ? Math.min(resto, limite) : resto;
+    const pagado = id ? loQueLeToca(p, id, periodo, pagos, proveedores, baja, todos) : 0;
     const marcado = p.compradoEn === periodo.clave;
     // Un 10 % de diferencia es la factura de siempre, no pasarse.
     const estado = pagado > limite * 1.1 ? 'pasado'
@@ -110,7 +140,7 @@ export function proximosPagos(
     hoy: string,
     baja: boolean,
     hasta: number,
-): { id: string; proveedorId?: string; nombre: string; monto: number; fecha: string }[] {
+): { id: string; proveedorId?: string; nombre: string; monto: number; fecha: string; periodo: Periodo }[] {
     const ahora = dia(hoy);
     return presupuestos.flatMap((p) => {
         const semana = numeroDeDia(p.diaPago);
@@ -118,7 +148,7 @@ export function proximosPagos(
         if (semana < 0 || !e.limite) return [];
         const proveedorId = proveedorDe(p, proveedores)?.id;
         const fila = (fecha: number, monto: number) =>
-            ({ id: `${p.id}-${aDia(fecha)}`, proveedorId, nombre: p.proveedor, monto, fecha: aDia(fecha) });
+            ({ id: `${p.id}-${aDia(fecha)}`, proveedorId, nombre: p.proveedor, monto, fecha: aDia(fecha), periodo: periodoDe(p.frecuencia, fecha) });
         const falta = e.estado === 'pendiente' || e.estado === 'parcial' ? e.limite - e.pagado : 0;
         const siguiente = primero(e.periodo.hasta + 1, semana);
         if (p.frecuencia === 'Semanal') {
