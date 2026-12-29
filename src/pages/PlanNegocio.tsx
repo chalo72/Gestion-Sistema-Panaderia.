@@ -307,7 +307,7 @@ export function PlanNegocio({ ventas, gastos, productos, trabajadores, formatCur
 
     let ventasManualesTotal = 0;
     ventasDiarias.forEach(v => {
-      if (!todasFechasConPOS.has(v.fecha)) {
+      if (v.aparte || !todasFechasConPOS.has(v.fecha)) {
         ventasManualesTotal += v.total;
       }
     });
@@ -317,7 +317,7 @@ export function PlanNegocio({ ventas, gastos, productos, trabajadores, formatCur
       .filter(g => g.fecha.slice(0, 7) === mesActual)
       .reduce((s, g) => s + g.monto, 0);
 
-    const cantidadVentas = ventas.length + ventasDiarias.filter(v => !todasFechasConPOS.has(v.fecha)).length;
+    const cantidadVentas = ventas.length + ventasDiarias.filter(v => v.aparte || !todasFechasConPOS.has(v.fecha)).length;
     const ticketPromedio = cantidadVentas > 0 ? ingresosTotales / cantidadVentas : 0;
 
     // Métricas por método de pago

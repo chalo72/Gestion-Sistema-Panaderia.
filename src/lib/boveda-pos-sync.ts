@@ -207,7 +207,9 @@ export const syncArqueoCajasABoveda = (params: {
     }
 
     // Lo que ese día ya entró por los cierres de caja no se repite.
-    const nuevo = declararDigital(`${params.fecha}${propia}`, 'arqueo', (params.nequi || 0) + (params.transferencia || 0), turnoUnico);
+    // Las cajas van en la marca del turno: el Nequi de otra caja es otra plata.
+    const turnoDigital = turnoUnico && `${turnoUnico}|${Object.entries(params.cajas || {}).filter(([, v]) => Number(v) > 0).map(([k]) => claveCaja(k)).sort().join('+')}`;
+    const nuevo = declararDigital(`${params.fecha}${propia}`, 'arqueo', (params.nequi || 0) + (params.transferencia || 0), turnoDigital);
     const nequi = Math.min(params.nequi || 0, nuevo);
     const transferencia = nuevo - nequi;
 

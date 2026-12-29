@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { declararDigital, simularDigital } from './digital-dia';
-import { cajasCerradas } from './atrasado';
+import { cajasCerradas, montoDelDia } from './atrasado';
+import { syncArqueoCajasABoveda } from './boveda-pos-sync';
+import { getBovedas } from './boveda-store';
 
 vi.mock('@/lib/database', () => ({ db: {} }));
 const { ventasPorDia } = await import('./utilidad');
@@ -22,6 +24,20 @@ describe('otro turno de una caja que ya cerró', () => {
         const diarias = [{ fecha: '2026-12-20', total: 300000 }, { fecha: '2026-12-20', total: 200000, aparte: true }];
         const caja = { estado: 'cerrada', cajaNombre: 'Caja Principal', totalVentas: 300000, fechaApertura: '2026-12-20T13:00:00Z', fechaCierre: '2026-12-20T18:00:00Z' };
         expect([...ventasPorDia([caja], diarias).values()]).toEqual([500000]);
+    });
+
+    it('el Nequi de una segunda caja también entra, una vez', () => {
+        const base = { fecha: '2026-12-20', turno: 'Mañana', usuario: 'x', aparte: true };
+        const nequi = () => getBovedas().filter((b) => b.nombre === 'Nequi').reduce((s, b) => s + b.saldo, 0);
+        syncArqueoCajasABoveda({ ...base, cajas: { Principal: 100000 }, nequi: 50000 });
+        syncArqueoCajasABoveda({ ...base, cajas: { Helados: 40000 }, nequi: 30000 });
+        syncArqueoCajasABoveda({ ...base, cajas: { Helados: 40000 }, nequi: 30000 });
+        expect(nequi()).toBe(80000);
+    });
+
+    it('en Gestión de Control va encima de los tiquetes o del cuadre', () => {
+        expect(montoDelDia({ pos: 0, cuadre: 300000, manual: 250000, aparte: 200000 })).toBe(500000);
+        expect(montoDelDia({ pos: 100000, cuadre: 300000, manual: 0, aparte: 0 })).toBe(100000);
     });
 
     it('junta lo ya cerrado por caja', () => {

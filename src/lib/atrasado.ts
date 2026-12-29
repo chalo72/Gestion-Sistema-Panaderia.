@@ -36,4 +36,9 @@ export function cajasCerradas(
     return mapa;
 }
 
+/** La venta de un día: tiquetes; si no, el cuadre; si no, lo anotado. El turno aparte va encima. */
+export function montoDelDia(d: { pos: number; cuadre: number; manual: number; aparte: number }): number {
+    return (d.pos > 0 ? d.pos : d.cuadre > 0 ? d.cuadre : d.manual) + d.aparte;
+}
+
 export const olvidarAtrasado = () => sessionStorage.removeItem(CLAVE);

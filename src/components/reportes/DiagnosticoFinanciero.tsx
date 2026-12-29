@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend, AreaChart, Area, ReferenceLine } from 'recharts';
 import { Package, TrendingUp, TrendingDown, Target, Layers, DollarSign, Activity, ShoppingBag, Brain, CalendarCheck, Shield, Plus, Trash2, CalendarDays, Wallet, BadgeAlert, CheckCircle2, AlertTriangle, XCircle, User, Flame, LifeBuoy, Gauge, Snowflake, CalendarRange, List, Percent, Sparkles, Bot, Loader2, ClipboardCheck, BellRing, Scale, CheckCheck, Save, ClipboardList, History, Edit2, ChevronDown, ChevronUp, Search, ChefHat, ShoppingCart, PlusCircle, MinusCircle, ChevronRight, Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { montoDelDia } from '@/lib/atrasado';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -905,9 +906,9 @@ export function DiagnosticoFinanciero({ data, addMovimientoBoveda, modoLibretaHo
         };
         const fechasConCuadre = new Set<string>();
 
-        const porDia = new Map<string, { pos: number; manual: number; cuadre: number; estimado: boolean; cajas: string[] }>();
+        const porDia = new Map<string, { pos: number; manual: number; aparte: number; cuadre: number; estimado: boolean; cajas: string[] }>();
         const asegurar = (fecha: string) => {
-            if (!porDia.has(fecha)) porDia.set(fecha, { pos: 0, manual: 0, cuadre: 0, estimado: false, cajas: [] });
+            if (!porDia.has(fecha)) porDia.set(fecha, { pos: 0, manual: 0, aparte: 0, cuadre: 0, estimado: false, cajas: [] });
             return porDia.get(fecha)!;
         };
         (Array.isArray(ventas) ? ventas : []).forEach((v: any) => {
@@ -918,7 +919,7 @@ export function DiagnosticoFinanciero({ data, addMovimientoBoveda, modoLibretaHo
         (Array.isArray(ventasDiarias) ? ventasDiarias : []).forEach((v: any) => {
             const fecha = ymdLocal(v.fecha);
             if (!fecha.startsWith(mes)) return;
-            asegurar(fecha).manual += desgloseVentaDiaria(v).totalGeneral;
+            asegurar(fecha)[v.aparte ? 'aparte' : 'manual'] += desgloseVentaDiaria(v).totalGeneral;
         });
         (Array.isArray(sesionesCaja) ? sesionesCaja : []).forEach((s: any) => {
             const fecha = ymdLocal(s.fechaApertura);
@@ -935,7 +936,7 @@ export function DiagnosticoFinanciero({ data, addMovimientoBoveda, modoLibretaHo
         });
         (Array.isArray(ventasDiarias) ? ventasDiarias : []).forEach((v: any) => {
             const fecha = ymdLocal(v.fecha);
-            if (!fecha.startsWith(mes) || fechasConCuadre.has(fecha)) return;
+            if (!fecha.startsWith(mes) || (!v.aparte && fechasConCuadre.has(fecha))) return;
             const q = quincenaDe(fecha);
             Object.entries(normalizarCajasVenta(v.cajas)).forEach(([nombre, monto]) => {
                 if (nombre === 'Gastos/Salidas') return;
@@ -956,6 +957,10 @@ export function DiagnosticoFinanciero({ data, addMovimientoBoveda, modoLibretaHo
                 } else if (d.manual > 0) {
                     monto = d.manual;
                     origen = 'Ventas del día';
+                }
+                if (d.aparte > 0) {
+                    monto = montoDelDia(d);
+                    origen = origen ? `${origen} + otro turno` : 'Otro turno';
                 }
                 return { fecha, monto, origen, cajas: d.cajas, quincena: quincenaDe(fecha) as 1 | 2 };
             })

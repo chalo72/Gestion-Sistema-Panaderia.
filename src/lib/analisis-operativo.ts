@@ -116,7 +116,7 @@ type GastoLite = Pick<Gasto, 'fecha' | 'monto' | 'categoria' | 'proveedorId' | '
 
 type VentaLite = { fecha: string; total: number };
 
-function ventasUnificadas(
+export function ventasUnificadas(
   ventasPOS: VentaLite[],
   ventasDiarias: VentaDiaria[]
 ): { fecha: string; total: number; cajas?: Record<string, number> }[] {
@@ -128,7 +128,7 @@ function ventasUnificadas(
     cur.total += Number(v.total) || 0;
     porDia.set(f, cur);
   }
-  for (const v of ventasDiarias || []) {
+  for (const v of (ventasDiarias || []).filter((x) => !x.aparte)) {
     const f = toYMD(v.fecha);
     if (!f) continue;
     if (porDia.has(f) && (porDia.get(f)!.total || 0) > 0) {
@@ -141,6 +141,15 @@ function ventasUnificadas(
       total: Number(v.total) || 0,
       cajas: v.cajas ? { ...v.cajas } : undefined,
     });
+  }
+  // Otro turno de una caja que ya cerró: se suma encima.
+  for (const v of (ventasDiarias || []).filter((x) => x.aparte)) {
+    const f = toYMD(v.fecha);
+    if (!f) continue;
+    const cur = porDia.get(f) || { total: 0 };
+    const cajas = { ...(cur.cajas || {}) };
+    for (const [k, m] of Object.entries(v.cajas || {})) cajas[k] = (Number(cajas[k]) || 0) + (Number(m) || 0);
+    porDia.set(f, { total: cur.total + (Number(v.total) || 0), cajas });
   }
   return [...porDia.entries()]
     .map(([fecha, d]) => ({ fecha, total: d.total, cajas: d.cajas }))

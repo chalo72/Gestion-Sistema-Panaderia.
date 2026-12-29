@@ -128,12 +128,17 @@ export function VentaDiariaRapidaForm(props: Props) {
             const entra = simularDigital(`${formVenta.fecha}|${claveCaja(k)}${propia}`, 'arqueo', v, aparte ? turno : undefined);
             return `• ${k}: ${fmtPesos(v)} (a la Bóveda ${fmtPesos(entra)})`;
         });
-        return window.confirm(`${formVenta.fecha} · ${turno}\n${lineas.join('\n')}\nTotal: ${fmtPesos(totalDelFormulario(formVenta))}\n\n¿Guardar?`);
+        const digital = [['Nequi', (formVenta as any).totalNequi], ['Transferencia', (formVenta as any).totalTransferencia]]
+            .filter(([, v]) => Number(v) > 0).map(([k, v]) => `\n• ${k}: ${fmtPesos(Number(v))}`).join('');
+        return window.confirm(`${formVenta.fecha} · ${turno}\n${lineas.join('\n')}${digital}\nTotal: ${fmtPesos(totalDelFormulario(formVenta))}\n\n¿Guardar?`);
     };
 
     const guardarOtroTurno = () => {
         const turno = formVenta.turno || 'Día Completo';
         if (turno === 'Día Completo') { toast.error('Arriba elige el turno: Mañana o Tarde-Noche.', { duration: 6000 }); return; }
+        // Solo las que ya cerraron: una caja sin cerrar, marcada aparte, entraría doble al cerrarla.
+        const sinCerrar = escritas().map(([k]) => k).filter((k) => !yaCerradas.has(claveCaja(k)));
+        if (sinCerrar.length) { toast.error(`Borra ${sinCerrar.join(', ')} y guárdala aparte: esa no ha cerrado ese día.`, { duration: 8000 }); return; }
         const nuevas = new Set(escritas().map(([k]) => claveCaja(k)));
         if (cierresDelDia.some((v) => v.aparte && (v.turno || 'Día Completo') === turno && Object.entries(v.cajas || {}).some(([k, m]) => Number(m) > 0 && nuevas.has(claveCaja(k))))) {
             toast.info(`El otro turno (${turno}) de esa caja ya está anotado. No se guardó otra vez.`, { duration: 6000 });
