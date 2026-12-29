@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { db } from '@/lib/database';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { hoyLocal } from '@/lib/fecha-local';
+import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { registroPendiente, DIAS_REVISADOS, type Pendiente } from '@/lib/registro-pendiente';
 
 const CLAVE = 'dp_dias_sin_abrir';
@@ -43,7 +44,10 @@ export function AvisoRegistroPendiente({ onViewCaja }: { onViewCaja?: () => void
                 <div key={`${p.fecha}-${p.texto}`} className="flex items-center justify-between gap-2 text-sm">
                     <span><b>{conMayuscula(fechaLarga(p.fecha))}</b>: {p.texto}</span>
                     {p.tipo === 'dia' && (
-                        <button type="button" className="shrink-0 text-xs font-bold underline" onClick={() => noAbrimos(p.fecha)}>No abrimos</button>
+                        <span className="shrink-0 flex flex-col items-end gap-1">
+                            <button type="button" className="rounded-lg bg-amber-600 text-white px-3 py-1 text-xs font-black" onClick={() => irARegistrarAtrasado({ fecha: p.fecha, turno: 'Día Completo' })}>Registrar</button>
+                            <button type="button" className="text-xs font-bold underline" onClick={() => noAbrimos(p.fecha)}>No abrimos</button>
+                        </span>
                     )}
                 </div>
             ))}
