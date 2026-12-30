@@ -169,7 +169,39 @@ export function VentaDiariaRapidaForm(props: Props) {
         }
     }, [reemplazarId, formVenta.id, handleAddVentaDiaria]);
 
+    // Ver y corregir un cierre guardado: se carga en el formulario y se guarda sobre el mismo.
+    const [editando, setEditando] = useState<{ id: string; antes: number } | null>(null);
+    const texto = (n: unknown) => (Number(n) ? String(Number(n)) : '');
+
+    const corregir = (v: any) => {
+        const cajas = v.cajas && Object.keys(v.cajas).length ? { ...v.cajas }
+            : Number(v.totalEfectivo) ? { Principal: Number(v.totalEfectivo) } : {};
+        setFormVentaLibre(() => ({
+            id: v.id, fecha: v.fecha, turno: v.turno || 'Día Completo', evento: v.evento || 'Ninguno',
+            totalEfectivo: texto(cajas.Principal), totalNequi: texto(v.totalNequi), totalTransferencia: texto(v.totalTransferencia),
+            totalCredito: texto(v.totalCredito), notas: v.notas || '', cajas,
+        }));
+        setEditando({ id: v.id, antes: Number(v.total) || 0 });
+        document.getElementById('venta-rapida-inicio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    const cancelarCorreccion = () => {
+        setEditando(null);
+        setFormVentaLibre((prev) => ({
+            ...prev, id: undefined, totalEfectivo: '', totalNequi: '', totalTransferencia: '', totalCredito: '', notas: '', cajas: {},
+        }));
+    };
+
+    const guardarCorreccion = () => {
+        const total = totalDelFormulario(formVenta);
+        if (total <= 0) { toast.error('Escribe al menos un valor.'); return; }
+        if (!window.confirm(`Corregir el ${formVenta.fecha} · ${formVenta.turno}\nAntes: ${fmtPesos(editando!.antes)}\nAhora: ${fmtPesos(total)}\n\n¿Guardar la corrección?`)) return;
+        handleAddVentaDiaria();
+        setEditando(null);
+    };
+
     const registrarSinRepetir = () => {
+        if (editando) { guardarCorreccion(); return; }
         const turno = formVenta.turno || 'Día Completo';
         const total = totalDelFormulario(formVenta);
         if (total <= 0) {
@@ -237,12 +269,21 @@ export function VentaDiariaRapidaForm(props: Props) {
     };
 
     return (
-        <div className="space-y-3">
+        <div id="venta-rapida-inicio" className="space-y-3">
+            {editando && (
+                <div role="status" className="rounded-xl border-2 border-indigo-500 bg-indigo-50 dark:bg-indigo-950 p-3 space-y-1 text-slate-900 dark:text-white">
+                    <p className="text-sm font-black">Corrigiendo el {formVenta.fecha} · {formVenta.turno}</p>
+                    <p className="text-xs font-bold">Antes: {fmtPesos(editando.antes)} · Ahora: {fmtPesos(totalDelFormulario(formVenta))}</p>
+                    <p className="text-xs">Revisa cada caja abajo y guarda. Corregir no mueve plata en la Bóveda.</p>
+                    <button type="button" onClick={cancelarCorreccion} className="text-xs font-black underline py-2">Cancelar</button>
+                </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
                 <div>
                     <Label className="text-[10px] font-black uppercase text-muted-foreground">Fecha</Label>
                     <Input
                         type="date"
+                        disabled={!!editando}
                         value={formVenta.fecha}
                         onChange={(e) => setFormVenta((p) => ({ ...p, fecha: e.target.value }))}
                         className="h-10 text-sm rounded-xl mt-1"
@@ -251,6 +292,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                 <div>
                     <Label className="text-[10px] font-black uppercase text-muted-foreground">Turno</Label>
                     <select
+                        disabled={!!editando}
                         value={formVenta.turno}
                         onChange={(e) => setFormVenta((p) => ({ ...p, turno: e.target.value as typeof p.turno }))}
                         className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors mt-1"
@@ -269,12 +311,18 @@ export function VentaDiariaRapidaForm(props: Props) {
                         ✅ El {formVenta.fecha} ya está registrado
                     </p>
                     {cierresDelDia.map((v) => (
-                        <p key={v.id} className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
-                            {v.turno || 'Día Completo'}: {fmtPesos(v.total)}
-                        </p>
+                        <div key={v.id} className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
+                                {v.turno || 'Día Completo'}: {fmtPesos(v.total)}
+                            </p>
+                            <button type="button" onClick={() => corregir(v)} className="shrink-0 rounded-lg border border-emerald-600 px-3 py-2 text-xs font-black text-emerald-800 dark:text-emerald-200">
+                                Ver y corregir
+                            </button>
+                        </div>
                     ))}
                     <button
                         type="button"
+                        disabled={!!editando}
                         onClick={() => irAlSiguienteDiaFaltante()}
                         className="w-full mt-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
                     >
@@ -298,6 +346,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                         const elegido = d === formVenta.fecha;
                         return (
                             <button
+                                disabled={!!editando}
                                 key={d}
                                 type="button"
                                 onClick={() => setFormVenta((p) => ({ ...p, fecha: d }))}
@@ -452,7 +501,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                 size="sm"
                 className="w-full rounded-xl text-white font-black text-xs h-10 shadow-lg bg-indigo-600 hover:bg-indigo-700"
             >
-                <Plus className="w-4 h-4 mr-1" /> Registrar cierre del día
+                <Plus className="w-4 h-4 mr-1" /> {editando ? 'Guardar corrección' : 'Registrar cierre del día'}
             </Button>
 
             {/* Historial al instante de ventas guardadas */}
@@ -515,6 +564,9 @@ export function VentaDiariaRapidaForm(props: Props) {
                                             <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                                                 {props.formatCurrency(total)}
                                             </span>
+                                            <button type="button" onClick={() => corregir(vd)} className="ml-2 rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-2 text-[11px] font-black">
+                                                Ver y corregir
+                                            </button>
                                             {(salidas > 0 || totalOtros > 0) && (
                                                 <p className="text-[9px] text-slate-400">
                                                     Cajas: {props.formatCurrency(total - totalOtros + salidas)}
