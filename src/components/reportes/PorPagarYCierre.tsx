@@ -8,7 +8,8 @@ import { GUARDAR_SUGERIDO, temporadaDe } from '@/lib/termometro';
 import { Input } from '@/components/ui/input';
 import { getCompromisos, getVentasDiarias, updateCompromiso } from '@/lib/finanzas-personales';
 import { enTemporadaBaja, leerPresupuestos } from '@/lib/presupuesto';
-import { salidasSinAnotar, ventasReales } from '@/lib/utilidad';
+import { conSalidas, salidasSinAnotar, ventasReales } from '@/lib/utilidad';
+import { salidasDeCaja } from '@/lib/reporte-periodo';
 import { categoriaDelChulo, conChulo, fechaDelChulo, leerChulos, sinChulo, type Chulo } from '@/lib/chulo';
 import { generateUUID } from '@/lib/safe-utils';
 import { toast } from 'sonner';
@@ -58,7 +59,7 @@ export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: '
     const semana = lista.filter((x) => !x.pagadaEl && (x.tipo === 'deuda' || dia(x.fecha) <= dia(hoy) + 7));
     const totalSemana = semana.reduce((s, x) => s + x.monto, 0);
 
-    const ventas = ventasReales(datos.cajas, getVentasDiarias(), datos.tickets);
+    const ventas = ventasReales(datos.cajas, conSalidas(getVentasDiarias()), datos.tickets);
     const actual = mes === hoy.slice(0, 7);
     const rango = rangoQuincena(mes, q);
     const diaHoy = Number(hoy.slice(8));
@@ -278,6 +279,7 @@ export function PorPagarYCierre({ parte, tengo = 0, formatCurrency }: { parte: '
                         </div>
                     ) : null)}
                     {m.sinFecha > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">Hay {m.sinFecha} {m.sinFecha === 1 ? 'registro' : 'registros'} con la fecha mal escrita: no entran en la cuenta.</p>}
+                    {salidasDeCaja(getVentasDiarias(), `${mes}-${String(rango.desde).padStart(2, '0')}`, `${mes}-${String(rango.hasta).padStart(2, '0')}`) > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">En Venta del Día hay {formatCurrency(salidasDeCaja(getVentasDiarias(), `${mes}-${String(rango.desde).padStart(2, '0')}`, `${mes}-${String(rango.hasta).padStart(2, '0')}`))} en «Gastos/Salidas» de esta quincena: solo se restan si también están anotados como gasto.</p>}
                     {sinAnotar > 0 && <p className="text-xs font-bold text-amber-700 dark:text-amber-400">En los últimos 14 días salieron {formatCurrency(sinAnotar)} de las cajas sin anotar en qué.</p>}
                     <Button variant="outline" onClick={() => setVerMes(!verMes)} className="w-full h-11 rounded-xl font-black">
                         {verMes ? 'Cerrar' : 'Ver la cuenta'}
