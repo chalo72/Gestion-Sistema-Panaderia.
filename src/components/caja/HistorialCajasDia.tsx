@@ -127,8 +127,14 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                 <div className="rounded-2xl border-2 border-sky-500 bg-sky-50 p-3 space-y-1 text-slate-950" data-anotado>
                     <p className="text-[11px] font-black uppercase tracking-wider">Anotado en Venta del Día</p>
                     {anotadasDelDia.map((v) => (
-                        <p key={v.id} className="text-sm font-black">{v.turno || 'Día Completo'}: {$(v.total)}</p>
+                        <p key={v.id} className="text-sm font-black">
+                            {v.turno || 'Día Completo'}: {$(v.total)}
+                            <span className="ml-2 text-xs font-bold">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
+                        </p>
                     ))}
+                    {new Set(anotadasDelDia.map((v) => v.turno || 'Día Completo')).size < anotadasDelDia.length && (
+                        <p className="text-xs font-black text-rose-700">⚠ Hay un turno anotado más de una vez. Revisa que no sea la misma plata.</p>
+                    )}
                     {r.nCajas > 0 && <p className="text-xs font-bold">Puede ser la misma plata de las cajas de abajo: no se suman.</p>}
                 </div>
             )}

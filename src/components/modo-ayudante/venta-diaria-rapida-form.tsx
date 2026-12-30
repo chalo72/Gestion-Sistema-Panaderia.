@@ -219,6 +219,8 @@ export function VentaDiariaRapidaForm(props: Props) {
             handleAddVentaDiaria(); // muestra su propio aviso de "ingresa un monto"
             return;
         }
+        // Un cierre por turno: hay que decir si es la mañana o la tarde.
+        if (turno === 'Día Completo') { toast.error('Arriba elige el turno: Mañana o Tarde-Noche.', { duration: 6000 }); return; }
         if (!sesiones) { toast.info('Un momento: todavía estoy leyendo las cajas.'); return; }
         const chocan = escritas().map(([k]) => k).filter((k) => yaCerradas.has(claveCaja(k)));
         if (chocan.length) { setRepetidas(chocan); return; }
@@ -308,7 +310,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                         onChange={(e) => setFormVenta((p) => ({ ...p, turno: e.target.value as typeof p.turno }))}
                         className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors mt-1"
                     >
-                        <option value="Día Completo">Día Completo</option>
+                        <option value="Día Completo">{editando ? 'Día Completo' : 'Elige el turno…'}</option>
                         <option value="Mañana">Mañana</option>
                         <option value="Tarde-Noche">Tarde-Noche</option>
                     </select>
@@ -327,12 +329,16 @@ export function VentaDiariaRapidaForm(props: Props) {
                         <div key={v.id} className="flex items-center justify-between gap-2">
                             <p className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
                                 {v.turno || 'Día Completo'}: {fmtPesos(v.total)}
+                                <span className="block text-[10px] font-medium">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
                             </p>
                             <button type="button" onClick={() => corregir(v)} className="shrink-0 rounded-lg border border-emerald-600 px-3 py-2 text-xs font-black text-emerald-800 dark:text-emerald-200">
                                 Ver y corregir
                             </button>
                         </div>
                     ))}
+                    {new Set(cierresDelDia.map((v) => v.turno || 'Día Completo')).size < cierresDelDia.length && (
+                        <p className="text-xs font-black text-rose-700 dark:text-rose-300">⚠ Hay un turno anotado más de una vez. Revisa que no sea la misma plata.</p>
+                    )}
                     <button
                         type="button"
                         disabled={!!editando}
