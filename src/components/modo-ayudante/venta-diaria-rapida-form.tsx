@@ -89,6 +89,12 @@ export function VentaDiariaRapidaForm(props: Props) {
     const hoy = fechaLocalHoy();
     const ultimosDias = Array.from({ length: DIAS_A_REVISAR }, (_, i) => sumarDias(hoy, -(DIAS_A_REVISAR - 1) + i));
     const diasFaltantes = ultimosDias.filter((d) => !fechasConCierre.has(d));
+    // A medias: solo se anotó la Mañana o solo la Tarde-Noche.
+    const turnoUnicoDe = (d: string) => {
+        const turnos = new Set(cierres.filter((v) => (v.fecha || '').slice(0, 10) === d).map((v) => v.turno || 'Día Completo'));
+        return turnos.size === 1 && !turnos.has('Día Completo') ? [...turnos][0] : null;
+    };
+    const diasAMedias = ultimosDias.filter((d) => turnoUnicoDe(d));
     const cierresDelDia = cierres.filter((v) => (v.fecha || '').slice(0, 10) === formVenta.fecha);
     const irAlSiguienteDiaFaltante = (desde?: string) => {
         const base = desde || formVenta.fecha;
@@ -308,7 +314,9 @@ export function VentaDiariaRapidaForm(props: Props) {
             {cierresDelDia.length > 0 ? (
                 <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 space-y-1">
                     <p className="text-xs font-black text-emerald-800 dark:text-emerald-200">
-                        ✅ El {formVenta.fecha} ya está registrado
+                        {turnoUnicoDe(formVenta.fecha)
+                            ? `🟡 El ${formVenta.fecha} tiene solo un turno: ${turnoUnicoDe(formVenta.fecha)}`
+                            : `✅ El ${formVenta.fecha} ya está registrado`}
                     </p>
                     {cierresDelDia.map((v) => (
                         <div key={v.id} className="flex items-center justify-between gap-2">
@@ -338,11 +346,12 @@ export function VentaDiariaRapidaForm(props: Props) {
             {/* Últimos días: verde = ya registrado, rojo = falta. Toca uno para ir a ese día. */}
             <div>
                 <Label className="text-[10px] font-black uppercase text-muted-foreground">
-                    Últimos {DIAS_A_REVISAR} días — faltan {diasFaltantes.length}
+                    Últimos {DIAS_A_REVISAR} días — faltan {diasFaltantes.length}{diasAMedias.length > 0 && `, ${diasAMedias.length} con un solo turno`}
                 </Label>
                 <div className="flex flex-wrap gap-1 mt-1">
                     {ultimosDias.map((d) => {
                         const tiene = fechasConCierre.has(d);
+                        const soloTurno = turnoUnicoDe(d);
                         const elegido = d === formVenta.fecha;
                         return (
                             <button
@@ -350,10 +359,12 @@ export function VentaDiariaRapidaForm(props: Props) {
                                 key={d}
                                 type="button"
                                 onClick={() => setFormVenta((p) => ({ ...p, fecha: d }))}
-                                title={tiene ? `${d}: ya registrado` : `${d}: falta`}
+                                title={soloTurno ? `${d}: solo ${soloTurno}` : tiene ? `${d}: ya registrado` : `${d}: falta`}
                                 className={
                                     'w-9 h-9 rounded-lg text-[11px] font-black tabular-nums border-2 ' +
-                                    (tiene
+                                    (soloTurno
+                                        ? 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100 border-amber-500'
+                                        : tiene
                                         ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-300'
                                         : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-300') +
                                     (elegido ? ' ring-2 ring-indigo-500' : '')
@@ -364,6 +375,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                         );
                     })}
                 </div>
+                <p className="mt-1 text-[11px] font-bold text-muted-foreground">Verde: listo · Amarillo: un solo turno · Rojo: falta</p>
             </div>
 
             <div className="space-y-2 border-t border-b border-white/5 py-2">
