@@ -24,6 +24,7 @@ import { FlujoCajaProyector } from '@/components/boveda/FlujoCaja';
 import { PagarDesdeCaja } from '@/components/boveda/PagarDesdeCaja';
 import { CuadrarCajas } from '@/components/boveda/CuadrarCajas';
 import { CapitalFuncionar } from '@/components/boveda/CapitalFuncionar';
+import { AcumuladoPorCaja } from '@/components/boveda/AcumuladoPorCaja';
 import { claveCaja } from '@/lib/boveda-pos-sync';
 import { hoyLocal } from '@/lib/fecha-local';
 
@@ -431,6 +432,8 @@ export default function BovedaPage() {
             </div>
           </CardContent>
         </Card>
+
+        <AcumuladoPorCaja bovedas={bovedas} movimientos={movimientos} formatCurrency={formatCurrency} />
 
         <CapitalFuncionar modo="plata" bovedas={bovedas} formatCurrency={formatCurrency} onCambio={loadData} usuario={usuario?.nombre || 'Administrador'} />
 
