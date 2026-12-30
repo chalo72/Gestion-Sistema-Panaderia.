@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getMovimientosBoveda } from '@/lib/boveda-store';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
+import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { resumenCajasDelDia, resumenDiaTexto, fechaLocal, type CajaDia } from '@/lib/historial-cajas';
 
 interface Props {
@@ -152,6 +153,11 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                                             </div>
                                         ))}
                                         {v.notas && <p className="px-3 py-1.5 text-xs">{v.notas}</p>}
+                                        <div className="p-2">
+                                            <Button type="button" variant="outline" onClick={() => irARegistrarAtrasado({ corregir: v.id })} className="w-full h-11 rounded-xl font-black border-2 border-sky-600 text-sky-800">
+                                                <Pencil className="w-4 h-4 mr-2" /> Corregir
+                                            </Button>
+                                        </div>
                                     </div>
                                 )}
                             </div>
