@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { getMovimientosBoveda } from '@/lib/boveda-store';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { irARegistrarAtrasado } from '@/lib/atrasado';
+import { DetalleCierre } from '@/components/caja/DetalleCierre';
 import { resumenCajasDelDia, resumenDiaTexto, fechaLocal, type CajaDia } from '@/lib/historial-cajas';
 
 interface Props {
@@ -133,11 +134,6 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                     {anotadasDelDia.map((v) => {
                         const clave = `anotado-${v.id}`;
                         const abierto = !cerrados.has(clave);
-                        const filas: [string, number][] = [
-                            ...Object.entries(v.cajas || {}).map(([k, m]) => [k, k === 'Gastos/Salidas' ? -Number(m) : Number(m)] as [string, number]),
-                            ...(Object.keys(v.cajas || {}).length ? [] : [['Efectivo', Number(v.totalEfectivo)] as [string, number]]),
-                            ['Nequi', Number(v.totalNequi)], ['Transferencia', Number(v.totalTransferencia)], ['Crédito', Number(v.totalCredito)],
-                        ];
                         return (
                             <div key={v.id} className="rounded-xl border-2 border-sky-300 bg-white overflow-hidden">
                                 <button type="button" aria-expanded={abierto} onClick={() => alternar(clave)} className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-black">
@@ -146,12 +142,7 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                                 </button>
                                 {abierto && (
                                     <div className="border-t border-sky-200 divide-y divide-slate-100">
-                                        {filas.filter(([, m]) => m).map(([caja, m]) => (
-                                            <div key={caja} className="flex justify-between gap-2 px-3 py-1.5 text-sm">
-                                                <span className="font-bold">{caja}</span>
-                                                <span className={cn('font-black tabular-nums', m < 0 && 'text-rose-700')}>{m < 0 ? `−${$(-m)}` : $(m)}</span>
-                                            </div>
-                                        ))}
+                                        <DetalleCierre v={v} />
                                         {v.notas && <p className="px-3 py-1.5 text-xs">{v.notas}</p>}
                                         <div className="p-2">
                                             <Button type="button" variant="outline" onClick={() => irARegistrarAtrasado({ corregir: v.id })} className="w-full h-11 rounded-xl font-black border-2 border-sky-600 text-sky-800">
