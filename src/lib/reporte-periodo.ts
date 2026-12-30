@@ -1,0 +1,72 @@
+/** Reporte de lo registrado en un periodo: lo vendido contra lo pagado. No mira la Bóveda. */
+import { dia, pagosDeProveedores } from '@/lib/capital-funcionar';
+
+export type Periodo = 'dia' | 'semana' | 'quincena' | 'tres' | 'mes';
+export const GRUPOS = ['Proveedores', 'Nómina', 'Arriendo y servicios', 'Familia', 'Otros'] as const;
+export type Grupo = typeof GRUPOS[number];
+
+type GastoR = Parameters<typeof pagosDeProveedores>[0][number];
+type RecepcionR = Parameters<typeof pagosDeProveedores>[1][number];
+
+const texto = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10);
+
+export function inicioDe(periodo: Periodo, hasta: string): string {
+    const n = dia(hasta);
+    if (periodo === 'dia') return hasta;
+    if (periodo === 'semana') return texto(n - ((new Date(n * 86400000).getUTCDay() + 6) % 7));
+    if (periodo === 'quincena') return `${hasta.slice(0, 8)}${Number(hasta.slice(8, 10)) <= 15 ? '01' : '16'}`;
+    if (periodo === 'tres') return texto(n - 20);
+    return `${hasta.slice(0, 8)}01`;
+}
+
+function grupoDe(g: GastoR): Grupo {
+    if (g.categoria === 'Nómina') return 'Nómina';
+    if (g.categoria === 'Arriendo' || g.categoria === 'Servicios') return 'Arriendo y servicios';
+    if (g.categoria === 'Familia') return 'Familia';
+    return g.proveedorId ? 'Proveedores' : 'Otros';
+}
+
+/** Cada salida de plata anotada: los gastos pagados, más las facturas recibidas sin su gasto. */
+export function salidas(gastos: GastoR[], recepciones: RecepcionR[]) {
+    const deGastos = gastos
+        .filter((g) => g.estado !== 'anulado' && g.estado !== 'pendiente')
+        .map((g) => ({ dia: dia(g.fecha), monto: Number(g.monto) || 0, grupo: grupoDe(g) }));
+    const deFacturas = pagosDeProveedores(gastos, recepciones)
+        .filter((p) => p.origen === 'recepcion')
+        .map((p) => ({ dia: dia(p.fecha), monto: p.monto, grupo: 'Proveedores' as Grupo }));
+    return [...deGastos, ...deFacturas];
+}
+
+export function reportePeriodo(ventas: Map<number, number>, pagos: ReturnType<typeof salidas>, desde: string, hasta: string) {
+    const a = dia(desde), b = dia(hasta);
+    const dias = Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => {
+        const d = a + i;
+        return {
+            fecha: texto(d),
+            vendido: Math.round(ventas.get(d) || 0),
+            pagado: Math.round(pagos.filter((p) => p.dia === d).reduce((s, p) => s + p.monto, 0)),
+        };
+    });
+    const grupos = GRUPOS.map((grupo) => ({
+        grupo,
+        total: Math.round(pagos.filter((p) => p.grupo === grupo && p.dia >= a && p.dia <= b).reduce((s, p) => s + p.monto, 0)),
+    }));
+    const vendido = dias.reduce((s, d) => s + d.vendido, 0);
+    const pagado = dias.reduce((s, d) => s + d.pagado, 0);
+    return {
+        dias, grupos, vendido, pagado, queda: vendido - pagado,
+        diasConVenta: dias.filter((d) => d.vendido > 0).length,
+        faltan: dias.filter((d) => d.vendido <= 0).map((d) => d.fecha),
+    };
+}
+
+/**
+ * Cuánto quedaría en 15 días y en un mes al ritmo de las últimas 4 semanas:
+ * venta promedio de los días anotados menos lo pagado por día. Con menos de 7 días anotados no hay cifra.
+ */
+export function ritmo(ventas: Map<number, number>, pagos: ReturnType<typeof salidas>, hoy: string) {
+    const r = reportePeriodo(ventas, pagos, texto(dia(hoy) - 27), hoy);
+    if (r.diasConVenta < 7) return null;
+    const porDia = r.vendido / r.diasConVenta - r.pagado / 28;
+    return { quincena: Math.round(porDia * 15), mes: Math.round(porDia * 30), diasConVenta: r.diasConVenta };
+}

@@ -5,13 +5,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { InputPesos } from '@/components/ui/input-pesos';
 import { db } from '@/lib/database';
 import { getBovedas } from '@/lib/boveda-store';
-import { cajaQuePaga, dia, pagoParecido, pagosDeProveedores, type Pago } from '@/lib/capital-funcionar';
-import { ventasReales } from '@/lib/utilidad';
-import { getVentasDiarias } from '@/lib/finanzas-personales';
-import { anularPago, deEstaSemana, guardarPago, lunesDe, planPagos, type FilaPago } from '@/lib/pagos-rapidos';
+import { cajaQuePaga, pagoParecido, pagosDeProveedores, type Pago } from '@/lib/capital-funcionar';
+import { anularPago, deEstaSemana, guardarPago, planPagos, type FilaPago } from '@/lib/pagos-rapidos';
 import { hoyLocal } from '@/lib/fecha-local';
 import { generateUUID } from '@/lib/safe-utils';
-import type { CajaSesion, Gasto, GastoCategoria } from '@/types';
+import type { Gasto, GastoCategoria } from '@/types';
 
 const CASILLA = 'w-full h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-slate-900 dark:text-white';
 const OTROS: { boton: string; categoria: GastoCategoria; ejemplo: string }[] = [
@@ -26,8 +24,6 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     const [gastos, setGastos] = useState<Gasto[]>([]);
     const [pagos, setPagos] = useState<Pago[]>([]);
     const [proveedores, setProveedores] = useState<{ id: string; nombre: string }[]>([]);
-    const [cajas, setCajas] = useState<CajaSesion[]>([]);
-    const [tickets, setTickets] = useState<{ fecha?: string; total?: number }[]>([]);
     const [filas, setFilas] = useState<FilaPago[]>([]);
     const [fecha, setFecha] = useState(hoyLocal);
     const [buscar, setBuscar] = useState('');
@@ -35,9 +31,7 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
     const hoy = hoyLocal();
 
     const cargar = useCallback(() => {
-        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores(), db.getAllSesionesCaja(), db.getAllVentas()]).then(([g, r, p, c, v]) => {
-            setCajas(c as CajaSesion[]);
-            setTickets(v as never);
+        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllProveedores()]).then(([g, r, p]) => {
             setGastos(g as Gasto[]);
             setPagos(pagosDeProveedores(g as never, r as never));
             setProveedores(p as { id: string; nombre: string }[]);
@@ -144,39 +138,12 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
             <span className="font-black shrink-0">{formatCurrency(monto)}</span>
         </label>
     );
-    // Semana (lunes a hoy) y quincena (1–15 o 16 en adelante) con la misma cuenta.
-    const inicioQuincena = `${hoy.slice(0, 8)}${Number(hoy.slice(8, 10)) <= 15 ? '01' : '16'}`;
-    const ventas = [...ventasReales(cajas as never, getVentasDiarias(), tickets)];
-    const corte = (desde: string) => {
-        const entra = (f: string) => dia(f) >= dia(desde) && dia(f) <= dia(hoy);
-        const dias = ventas.filter(([d]) => d >= dia(desde) && d <= dia(hoy));
-        const entro = Math.round(dias.reduce((s, [, v]) => s + v, 0));
-        // Todo lo anotado como pagado: proveedores y los demás gastos, de cualquier pantalla.
-        const salio = Math.round(pagos.filter((x) => entra(x.fecha)).reduce((s, x) => s + x.monto, 0)
-            + gastos.filter((g) => g.estado !== 'anulado' && !g.proveedorId && entra(g.fecha)).reduce((s, g) => s + (Number(g.monto) || 0), 0));
-        return { entro, salio, queda: entro - salio, dias: dias.length };
-    };
-    const cortes = [corte(lunesDe(hoy)), corte(inicioQuincena)];
-    const rojo = (n: number) => (n < 0 ? 'text-red-600 dark:text-red-400' : '');
-
     return (
         <Card className="rounded-3xl">
             <CardContent className="p-5 space-y-3 text-slate-900 dark:text-white">
                 <div>
                     <h3 className="font-black text-lg">Anotar lo que salió</h3>
                     <p className="text-xs">Marca quién llegó y cuánto pagaste. No mueve inventario.</p>
-                    <div className="mt-2 grid grid-cols-[auto_1fr_1fr] gap-x-2 gap-y-1 text-sm font-black tabular-nums" data-semana-quincena>
-                        <span />
-                        <span className="text-right text-xs">Esta semana</span>
-                        <span className="text-right text-xs">Esta quincena</span>
-                        <span>Entró</span>
-                        {cortes.map((c, i) => <span key={i} className="text-right text-emerald-700 dark:text-emerald-400">{formatCurrency(c.entro)}</span>)}
-                        <span>Se pagó</span>
-                        {cortes.map((c, i) => <span key={i} className="text-right">{formatCurrency(c.salio)}</span>)}
-                        <span className="border-t border-slate-200 dark:border-slate-700 pt-1">Queda</span>
-                        {cortes.map((c, i) => <span key={i} className={`text-right border-t border-slate-200 dark:border-slate-700 pt-1 ${rojo(c.queda)}`}>{formatCurrency(c.queda)}</span>)}
-                    </div>
-                    <p className="text-xs">Semana desde el lunes; quincena desde el {Number(inicioQuincena.slice(8, 10))}. Días con venta en este aparato: {cortes[0].dias} y {cortes[1].dias}.</p>
                 </div>
                 <Button onClick={() => setAbierto(!abierto)} className="w-full h-12 rounded-xl font-black">{abierto ? 'Cerrar' : 'Marcar pagos'}</Button>
                 {abierto && (

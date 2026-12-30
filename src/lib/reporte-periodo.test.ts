@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/database', () => ({ db: {} }));
+import { inicioDe, reportePeriodo, ritmo, salidas } from './reporte-periodo';
+import { dia } from './capital-funcionar';
+
+const gasto = (id: string, fecha: string, monto: number, extra: object = {}) =>
+    ({ id, fecha, monto, estado: 'pagado', categoria: 'Otros', ...extra });
+
+describe('reporte por periodo', () => {
+    it('arranca cada periodo donde toca', () => {
+        expect(inicioDe('semana', '2026-12-30')).toBe('2026-12-28');
+        expect(inicioDe('quincena', '2026-12-30')).toBe('2026-12-16');
+        expect(inicioDe('tres', '2026-12-30')).toBe('2026-12-10');
+        expect(inicioDe('mes', '2026-12-30')).toBe('2026-12-01');
+    });
+
+    it('separa los pagos por grupo, ignora anulados y pendientes, y no cuenta dos veces una factura', () => {
+        const pagos = salidas([
+            gasto('1', '2026-12-28', 100, { proveedorId: 'p' }),
+            gasto('2', '2026-12-28', 50, { categoria: 'Nómina' }),
+            gasto('3', '2026-12-29', 20, { categoria: 'Arriendo', proveedorId: 'p' }),
+            gasto('4', '2026-12-29', 999, { estado: 'anulado' }),
+            gasto('5', '2026-12-29', 999, { estado: 'pendiente' }),
+        ], [{ id: 'r', proveedorId: 'p', totalFactura: 100, fechaFactura: '2026-12-28' }]);
+        const r = reportePeriodo(new Map([[dia('2026-12-28'), 1000]]), pagos, '2026-12-28', '2026-12-29');
+        expect(r).toMatchObject({ vendido: 1000, pagado: 170, queda: 830, diasConVenta: 1, faltan: ['2026-12-29'] });
+        expect(r.grupos.map((g) => g.total)).toEqual([100, 50, 20, 0, 0]);
+    });
+
+    it('no proyecta con pocos días anotados', () => {
+        expect(ritmo(new Map([[dia('2026-12-28'), 1000]]), [], '2026-12-29')).toBeNull();
+        const siete = new Map(Array.from({ length: 7 }, (_, i) => [dia('2026-12-29') - i, 100] as [number, number]));
+        expect(ritmo(siete, [], '2026-12-29')).toMatchObject({ quincena: 1500, mes: 3000 });
+    });
+});

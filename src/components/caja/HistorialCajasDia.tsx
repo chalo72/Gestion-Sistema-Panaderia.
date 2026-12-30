@@ -3,7 +3,7 @@
  * Mañana (ámbar), tarde (naranja) y noche (índigo) van en cuadros separados.
  */
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, CalendarDays, Eye, Pencil, AlertTriangle, CheckCircle2, MessageCircle, Landmark, Store, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays, Eye, Pencil, AlertTriangle, CheckCircle2, MessageCircle, ChevronDown, ChevronUp, Landmark, Store, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getMovimientosBoveda } from '@/lib/boveda-store';
@@ -59,6 +59,9 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
     const anotadas = useMemo(() => getVentasDiarias(), [sesiones, fecha]); // eslint-disable-line react-hooks/exhaustive-deps
     const diasAnotados = new Set(anotadas.map((v) => (v.fecha || '').slice(0, 10)));
     const anotadasDelDia = anotadas.filter((v) => (v.fecha || '').slice(0, 10) === fecha);
+    // Turnos y anotaciones cerrados con la flecha.
+    const [cerrados, setCerrados] = useState<Set<string>>(new Set());
+    const alternar = (clave: string) => setCerrados((v) => { const n = new Set(v); if (!n.delete(clave)) n.add(clave); return n; });
     const diasMes = useMemo(() => diasDelMesHasta(fecha, hoy), [fecha, hoy]);
     const movimientosCaja = useMemo(() => {
         const items: { t: number; tipo: string; monto: number; motivo: string; caja: string }[] = [];
@@ -126,12 +129,34 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
             {anotadasDelDia.length > 0 && (
                 <div className="rounded-2xl border-2 border-sky-500 bg-sky-50 p-3 space-y-1 text-slate-950" data-anotado>
                     <p className="text-[11px] font-black uppercase tracking-wider">Anotado en Venta del Día</p>
-                    {anotadasDelDia.map((v) => (
-                        <p key={v.id} className="text-sm font-black">
-                            {v.turno || 'Día Completo'}: {$(v.total)}
-                            <span className="ml-2 text-xs font-bold">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
-                        </p>
-                    ))}
+                    {anotadasDelDia.map((v) => {
+                        const clave = `anotado-${v.id}`;
+                        const abierto = !cerrados.has(clave);
+                        const filas: [string, number][] = [
+                            ...Object.entries(v.cajas || {}).map(([k, m]) => [k, k === 'Gastos/Salidas' ? -Number(m) : Number(m)] as [string, number]),
+                            ...(Object.keys(v.cajas || {}).length ? [] : [['Efectivo', Number(v.totalEfectivo)] as [string, number]]),
+                            ['Nequi', Number(v.totalNequi)], ['Transferencia', Number(v.totalTransferencia)], ['Crédito', Number(v.totalCredito)],
+                        ];
+                        return (
+                            <div key={v.id} className="rounded-xl border-2 border-sky-300 bg-white overflow-hidden">
+                                <button type="button" aria-expanded={abierto} onClick={() => alternar(clave)} className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-black">
+                                    <span>{v.turno || 'Día Completo'}: {$(v.total)}</span>
+                                    {abierto ? <ChevronUp className="w-5 h-5 shrink-0" /> : <ChevronDown className="w-5 h-5 shrink-0" />}
+                                </button>
+                                {abierto && (
+                                    <div className="border-t border-sky-200 divide-y divide-slate-100">
+                                        {filas.filter(([, m]) => m).map(([caja, m]) => (
+                                            <div key={caja} className="flex justify-between gap-2 px-3 py-1.5 text-sm">
+                                                <span className="font-bold">{caja}</span>
+                                                <span className={cn('font-black tabular-nums', m < 0 && 'text-rose-700')}>{m < 0 ? `−${$(-m)}` : $(m)}</span>
+                                            </div>
+                                        ))}
+                                        {v.notas && <p className="px-3 py-1.5 text-xs">{v.notas}</p>}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
                     {new Set(anotadasDelDia.map((v) => v.turno || 'Día Completo')).size < anotadasDelDia.length && (
                         <p className="text-xs font-black text-rose-700">⚠ Hay un turno anotado más de una vez. Revisa que no sea la misma plata.</p>
                     )}
@@ -157,7 +182,11 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                         const est = estiloDe(t.turno);
                         return (
                             <div key={t.turno} className={cn('rounded-2xl border-2 bg-white overflow-hidden', est.borde)} data-turno={t.turno}>
-                                <div className={cn('px-4 py-3 border-b-2 flex flex-wrap items-center gap-x-4 gap-y-1', est.fondo, est.borde)}>
+                                <div role="button" tabIndex={0} aria-expanded={!cerrados.has(`turno-${fecha}-${t.turno}`)}
+                                    onClick={() => alternar(`turno-${fecha}-${t.turno}`)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(`turno-${fecha}-${t.turno}`); } }}
+                                    className={cn('px-4 py-3 border-b-2 flex flex-wrap items-center gap-x-4 gap-y-1 cursor-pointer', est.fondo, est.borde)}>
+                                    {cerrados.has(`turno-${fecha}-${t.turno}`) ? <ChevronDown className="w-5 h-5 shrink-0" /> : <ChevronUp className="w-5 h-5 shrink-0" />}
                                     <p className={cn('font-black text-base', est.titulo)}>{EMOJI[t.turno] || '🕒'} Turno {t.turno}</p>
                                     <p className={cn('text-sm font-bold', est.titulo)}>{t.responsables}</p>
                                     <p className={cn('text-sm font-bold', est.titulo)}>{hora(t.desde)} – {t.hasta ? hora(t.hasta) : 'abierto'}</p>
@@ -168,12 +197,14 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                                         {t.alertas > 0 && <span className="text-rose-700 font-black">⚠ {t.alertas}</span>}
                                     </div>
                                 </div>
-                                <div className="hidden md:grid grid-cols-[1.4fr_1fr_0.8fr_0.9fr_0.9fr_1fr_1.6fr_auto] gap-2 px-4 py-2 text-[11px] font-black uppercase text-slate-700 border-b border-slate-200 bg-white">
+                                {!cerrados.has(`turno-${fecha}-${t.turno}`) && (<>
+                                <div className="hidden md:grid grid-cols-[1.4fr_1fr_0.8fr_0.9fr_0.9fr_1fr_1.6fr_150px] gap-2 px-4 py-2 text-[11px] font-black uppercase text-slate-700 border-b border-slate-200 bg-white">
                                     <span>Caja</span><span>Horario</span><span>Duración</span><span className="text-right">Base</span><span className="text-right">Cierre</span><span className="text-right">Entregado</span><span>Estado</span><span />
                                 </div>
                                 <div className="divide-y divide-slate-200">
                                     {t.cajas.map(c => <FilaCaja key={c.id} c={c} fondo={est.fila} onVer={onVer} onEditar={onEditar} />)}
                                 </div>
+                                </>)}
                             </div>
                         );
                     })}
@@ -220,7 +251,7 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
 function FilaCaja({ c, fondo, onVer, onEditar }: { c: CajaDia; fondo: string; onVer?: (s: any) => void; onEditar?: (s: any) => void }) {
     const ok = c.alertas.length === 0;
     return (
-        <div className={cn('px-4 py-3 grid grid-cols-2 md:grid-cols-[1.4fr_1fr_0.8fr_0.9fr_0.9fr_1fr_1.6fr_auto] gap-x-2 gap-y-1 items-center text-sm text-slate-950', fondo)} data-caja={c.nombre}>
+        <div className={cn('px-4 py-3 grid grid-cols-2 md:grid-cols-[1.4fr_1fr_0.8fr_0.9fr_0.9fr_1fr_1.6fr_150px] gap-x-2 gap-y-1 items-center text-sm text-slate-950', fondo)} data-caja={c.nombre}>
             <div className="col-span-2 md:col-span-1 flex items-center gap-2 min-w-0">
                 <Store className="w-4 h-4 text-slate-700 shrink-0" />
                 <div className="min-w-0">
