@@ -1,6 +1,12 @@
 # 🧠 CORE MEMORY — Gestión de Precios y Proveedores (Dulce Placer)
 > Última actualización: 2026-10-24
 
+## 2026-12-29 — Finanzas: «Cómo voy» y acumulado por caja (Claude Code, PRs 113–120)
+- Gestión de Control: reporte por día/semana/quincena/3 semanas/mes (`src/lib/reporte-periodo.ts`). Bóveda: entró/salió por caja (`src/lib/boveda-periodo.ts`).
+- Regla de Gonzalo: se paga de lo ACUMULADO en cada caja (helados paga helados, etc.), no de la venta del día; a veces otra caja presta. Nunca mostrar eso como pérdida.
+- Caja → Historial muestra lo anotado en Venta del Día por caja, con «Corregir» (no ajusta la Bóveda).
+- Pendiente: la nube sigue pausada por pago, cada aparato tiene datos distintos.
+
 ## 2026-12-29 — Ventas unificadas en Reportes
 
 - Resumen solo contaba la registradora ($0 con cierres de caja). Ahora Reportes, gráfico, quincena y tarjeta semanal usan `ventasReales` (utilidad.ts).

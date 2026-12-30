@@ -5,9 +5,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/lib/database';
 import { conSalidas, ventasReales } from '@/lib/utilidad';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
+import { getBovedas } from '@/lib/boveda-store';
 import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { hoyLocal } from '@/lib/fecha-local';
-import { inicioDe, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
+import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
 
 const PERIODOS: [Periodo, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['tres', '3 semanas'], ['mes', 'Mes']];
 const corta = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
@@ -29,7 +30,7 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     }, []);
     useEffect(() => {
         cargar();
-        const eventos = ['nexus-realtime-change', 'dp_sesiones_caja_changed', 'dp_ventas_diarias_changed'];
+        const eventos = ['nexus-realtime-change', 'dp_sesiones_caja_changed', 'dp_ventas_diarias_changed', 'dp_boveda_changed'];
         eventos.forEach((e) => window.addEventListener(e, cargar));
         return () => eventos.forEach((e) => window.removeEventListener(e, cargar));
     }, [cargar]);
@@ -42,14 +43,19 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     const faltan = r.faltan.filter((f) => f < hoy);
     const sinNomina = (periodo === 'quincena' || periodo === 'mes') && !r.grupos.find((g) => g.grupo === 'Nómina')?.total;
     const deCaja = salidasDeCaja(getVentasDiarias(), desde, hasta);
-    const rojo = r.queda < 0 ? 'text-red-600 dark:text-red-400' : '';
+    // Se paga de lo acumulado en cada caja, no solo de lo vendido en el periodo.
+    const bovedas = getBovedas();
+    const nombreCaja = (id: string) => bovedas.find((b) => b.id === id)?.nombre || 'Sin caja anotada';
+    const porCaja = pagadoPorCaja(datos.pagos, desde, hasta);
+    const conPlata = bovedas.filter((b) => b.saldo).sort((a, b) => b.saldo - a.saldo);
+    const acumulado = conPlata.reduce((s, b) => s + b.saldo, 0);
 
     return (
         <Card className="rounded-3xl" data-reporte-periodo>
             <CardContent className="p-5 space-y-3 text-slate-900 dark:text-white">
                 <div>
                     <h3 className="font-black text-lg">Cómo voy</h3>
-                    <p className="text-xs">Lo vendido y lo pagado que está anotado. No es lo que hay en la Bóveda.</p>
+                    <p className="text-xs">Lo vendido y lo pagado que está anotado. Se paga de lo acumulado en las cajas.</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                     {PERIODOS.map(([id, nombre]) => (
@@ -71,9 +77,26 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
                         <p key={g.grupo} className="flex justify-between gap-2 text-sm font-bold pl-3"><span>{g.grupo}</span><span>{formatCurrency(g.total)}</span></p>
                     ))}
                     <p className="flex justify-between gap-2"><span>Se pagó</span><span>{formatCurrency(r.pagado)}</span></p>
-                    <p className={`flex justify-between gap-2 border-t-2 border-slate-200 dark:border-slate-700 pt-1 text-xl ${rojo}`}>
-                        <span>{r.queda < 0 ? 'Salió de más' : 'Va quedando'}</span><span>{formatCurrency(Math.abs(r.queda))}</span>
+                    <p className="flex justify-between gap-2 border-t-2 border-slate-200 dark:border-slate-700 pt-1 text-lg">
+                        <span>{r.queda < 0 ? 'Salió de lo acumulado' : 'Quedó de lo vendido'}</span><span>{formatCurrency(Math.abs(r.queda))}</span>
                     </p>
+                </div>
+
+                {porCaja.length > 0 && (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3 text-sm font-bold tabular-nums">
+                        <p className="font-black">De qué caja salió lo pagado</p>
+                        {porCaja.map(([id, total]) => (
+                            <p key={id} className="flex justify-between gap-2"><span>{nombreCaja(id)}</span><span>{formatCurrency(total)}</span></p>
+                        ))}
+                    </div>
+                )}
+
+                <div className="rounded-2xl border-2 border-emerald-500 p-3 text-sm font-bold tabular-nums">
+                    <p className="flex justify-between gap-2 text-base font-black"><span>Hoy hay en las cajas</span><span>{formatCurrency(acumulado)}</span></p>
+                    {conPlata.map((b) => (
+                        <p key={b.id} className="flex justify-between gap-2"><span>{b.nombre}</span><span className={b.saldo < 0 ? 'text-red-600' : ''}>{formatCurrency(b.saldo)}</span></p>
+                    ))}
+                    <p className="text-xs font-medium">Según la app. Si salió plata y no se anotó, aquí se ve más de lo que hay.</p>
                 </div>
 
                 {deCaja > 0 && (

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
-import { inicioDe, reportePeriodo, ritmo, salidas, salidasDeCaja } from './reporte-periodo';
+import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja } from './reporte-periodo';
 import { dia } from './capital-funcionar';
 import { conSalidas, ventasReales } from './utilidad';
 
@@ -33,6 +33,11 @@ describe('reporte por periodo', () => {
         const r = reportePeriodo(ventasReales([], conSalidas(diarias), []), salidas([gasto('1', '2026-12-28', 200000)], []), '2026-12-28', '2026-12-28');
         expect(r).toMatchObject({ vendido: 1000000, pagado: 200000, queda: 800000 });
         expect(salidasDeCaja(diarias, '2026-12-28', '2026-12-28')).toBe(200000);
+    });
+
+    it('dice de qué caja salió cada pago', () => {
+        const pagos = salidas([gasto('1', '2026-12-28', 100, { bovedaId: 'h' }), gasto('2', '2026-12-29', 300), gasto('3', '2026-12-29', 50, { bovedaId: 'h' })], []);
+        expect(pagadoPorCaja(pagos, '2026-12-28', '2026-12-29')).toEqual([['', 300], ['h', 150]]);
     });
 
     it('no proyecta con pocos días anotados', () => {

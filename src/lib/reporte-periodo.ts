@@ -30,10 +30,10 @@ function grupoDe(g: GastoR): Grupo {
 export function salidas(gastos: GastoR[], recepciones: RecepcionR[]) {
     const deGastos = gastos
         .filter((g) => g.estado !== 'anulado' && g.estado !== 'pendiente')
-        .map((g) => ({ dia: dia(g.fecha), monto: Number(g.monto) || 0, grupo: grupoDe(g) }));
+        .map((g) => ({ dia: dia(g.fecha), monto: Number(g.monto) || 0, grupo: grupoDe(g), caja: (g as { bovedaId?: string }).bovedaId || '' }));
     const deFacturas = pagosDeProveedores(gastos, recepciones)
         .filter((p) => p.origen === 'recepcion')
-        .map((p) => ({ dia: dia(p.fecha), monto: p.monto, grupo: 'Proveedores' as Grupo }));
+        .map((p) => ({ dia: dia(p.fecha), monto: p.monto, grupo: 'Proveedores' as Grupo, caja: '' }));
     return [...deGastos, ...deFacturas];
 }
 
@@ -58,6 +58,14 @@ export function reportePeriodo(ventas: Map<number, number>, pagos: ReturnType<ty
         diasConVenta: dias.filter((d) => d.vendido > 0).length,
         faltan: dias.filter((d) => d.vendido <= 0).map((d) => d.fecha),
     };
+}
+
+/** Cuánto de lo pagado en el periodo se cargó a cada caja («» = no quedó anotada la caja). */
+export function pagadoPorCaja(pagos: ReturnType<typeof salidas>, desde: string, hasta: string): [string, number][] {
+    const a = dia(desde), b = dia(hasta);
+    const mapa = new Map<string, number>();
+    pagos.filter((p) => p.dia >= a && p.dia <= b).forEach((p) => mapa.set(p.caja, (mapa.get(p.caja) || 0) + p.monto));
+    return [...mapa].map(([c, t]) => [c, Math.round(t)] as [string, number]).filter(([, t]) => t > 0).sort((x, y) => y[1] - x[1]);
 }
 
 /** «Gastos/Salidas» anotadas en Venta del Día dentro del periodo. */
