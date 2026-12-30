@@ -108,7 +108,6 @@ export function VentaDiariaRapidaForm(props: Props) {
     // A medias: entre lo anotado y la Caja solo aparece la Mañana o solo la Tarde-Noche.
     const turnoUnicoDe = (d: string) => {
         const anotados = cierres.filter((v) => (v.fecha || '').slice(0, 10) === d).map((v) => v.turno || 'Día Completo');
-        if (!anotados.length) return null;
         const turnos = new Set([...anotados, ...enCaja(d).map((t) => (t.turno === 'Mañana' ? 'Mañana' : 'Tarde-Noche'))]);
         return turnos.size === 1 && !turnos.has('Día Completo') ? [...turnos][0] : null;
     };
@@ -220,6 +219,8 @@ export function VentaDiariaRapidaForm(props: Props) {
             handleAddVentaDiaria(); // muestra su propio aviso de "ingresa un monto"
             return;
         }
+        // Un cierre por turno: hay que decir si es la mañana o la tarde.
+        if (turno === 'Día Completo') { toast.error('Arriba elige el turno: Mañana o Tarde-Noche.', { duration: 6000 }); return; }
         if (!sesiones) { toast.info('Un momento: todavía estoy leyendo las cajas.'); return; }
         const chocan = escritas().map(([k]) => k).filter((k) => yaCerradas.has(claveCaja(k)));
         if (chocan.length) { setRepetidas(chocan); return; }
@@ -309,7 +310,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                         onChange={(e) => setFormVenta((p) => ({ ...p, turno: e.target.value as typeof p.turno }))}
                         className="flex h-10 w-full rounded-xl border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors mt-1"
                     >
-                        <option value="Día Completo">Día Completo</option>
+                        <option value="Día Completo">{editando ? 'Día Completo' : 'Elige el turno…'}</option>
                         <option value="Mañana">Mañana</option>
                         <option value="Tarde-Noche">Tarde-Noche</option>
                     </select>
@@ -328,12 +329,16 @@ export function VentaDiariaRapidaForm(props: Props) {
                         <div key={v.id} className="flex items-center justify-between gap-2">
                             <p className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
                                 {v.turno || 'Día Completo'}: {fmtPesos(v.total)}
+                                <span className="block text-[10px] font-medium">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
                             </p>
                             <button type="button" onClick={() => corregir(v)} className="shrink-0 rounded-lg border border-emerald-600 px-3 py-2 text-xs font-black text-emerald-800 dark:text-emerald-200">
                                 Ver y corregir
                             </button>
                         </div>
                     ))}
+                    {new Set(cierresDelDia.map((v) => v.turno || 'Día Completo')).size < cierresDelDia.length && (
+                        <p className="text-xs font-black text-rose-700 dark:text-rose-300">⚠ Hay un turno anotado más de una vez. Revisa que no sea la misma plata.</p>
+                    )}
                     <button
                         type="button"
                         disabled={!!editando}
@@ -348,7 +353,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                     ? 'rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-sky-950 p-2 text-xs font-bold text-sky-900 dark:text-sky-100'
                     : 'rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs font-bold text-amber-800 dark:text-amber-200'}>
                     {fechasEnCaja.has(formVenta.fecha)
-                        ? `🔵 El ${formVenta.fecha} ya tiene cierre en Caja. No lo anotes otra vez.`
+                        ? `🔵 El ${formVenta.fecha} ya tiene cierre en Caja. No lo anotes otra vez.${turnoUnicoDe(formVenta.fecha) ? ` Ojo: solo está el turno ${turnoUnicoDe(formVenta.fecha)}.` : ''}`
                         : `⬜ El ${formVenta.fecha} todavía no tiene cierre. Puedes registrarlo.`}
                 </div>
             )}
@@ -384,10 +389,10 @@ export function VentaDiariaRapidaForm(props: Props) {
                                 title={soloTurno ? `${d}: solo ${soloTurno}` : tiene ? `${d}: ya registrado` : soloCaja ? `${d}: cerrado en Caja` : `${d}: falta`}
                                 className={
                                     'w-9 h-9 rounded-lg text-[11px] font-black tabular-nums border-2 ' +
-                                    (soloCaja
-                                        ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100 border-sky-500'
-                                        : soloTurno
+                                    (soloTurno
                                         ? 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100 border-amber-500'
+                                        : soloCaja
+                                        ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100 border-sky-500'
                                         : tiene
                                         ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-300'
                                         : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-300') +

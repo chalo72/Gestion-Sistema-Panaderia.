@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, CalendarDays, Eye, Pencil, AlertTriangle, Ch
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getMovimientosBoveda } from '@/lib/boveda-store';
+import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { resumenCajasDelDia, resumenDiaTexto, fechaLocal, type CajaDia } from '@/lib/historial-cajas';
 
 interface Props {
@@ -54,6 +55,10 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
         }
         return map;
     }, [sesiones]);
+    // Lo anotado a mano en «Venta del Día»: se muestra aparte, no se suma a las cajas.
+    const anotadas = useMemo(() => getVentasDiarias(), [sesiones, fecha]); // eslint-disable-line react-hooks/exhaustive-deps
+    const diasAnotados = new Set(anotadas.map((v) => (v.fecha || '').slice(0, 10)));
+    const anotadasDelDia = anotadas.filter((v) => (v.fecha || '').slice(0, 10) === fecha);
     const diasMes = useMemo(() => diasDelMesHasta(fecha, hoy), [fecha, hoy]);
     const movimientosCaja = useMemo(() => {
         const items: { t: number; tipo: string; monto: number; motivo: string; caja: string }[] = [];
@@ -103,23 +108,40 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                                     'shrink-0 min-w-[52px] rounded-xl border-2 px-2 py-1.5 text-center',
                                     activo ? 'border-slate-950 bg-slate-950 text-white' :
                                     n > 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-950' :
+                                    diasAnotados.has(f) ? 'border-sky-500 bg-sky-100 text-sky-950' :
                                     'border-dashed border-slate-300 bg-slate-50 text-slate-500'
                                 )}
                             >
                                 <span className="block text-sm font-black leading-none">{dia}</span>
                                 <span className={cn('block text-[9px] font-bold mt-0.5', activo ? 'text-white' : n > 0 ? 'text-emerald-800' : 'text-slate-400')}>
-                                    {n > 0 ? `${n}` : '—'}
+                                    {n > 0 ? `${n}` : diasAnotados.has(f) ? 'anot.' : '—'}
                                 </span>
                             </button>
                         );
                     })}
                 </div>
-                <p className="text-[10px] font-bold text-slate-600 mt-1">Verde = ese día tiene cuadres guardados. Guion = no hay registro de cajas ese día.</p>
+                <p className="text-[10px] font-bold text-slate-600 mt-1">Verde = cuadres de caja. Azul = anotado en Venta del Día. Guion = no hay nada ese día en este aparato.</p>
             </div>
+
+            {anotadasDelDia.length > 0 && (
+                <div className="rounded-2xl border-2 border-sky-500 bg-sky-50 p-3 space-y-1 text-slate-950" data-anotado>
+                    <p className="text-[11px] font-black uppercase tracking-wider">Anotado en Venta del Día</p>
+                    {anotadasDelDia.map((v) => (
+                        <p key={v.id} className="text-sm font-black">
+                            {v.turno || 'Día Completo'}: {$(v.total)}
+                            <span className="ml-2 text-xs font-bold">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
+                        </p>
+                    ))}
+                    {new Set(anotadasDelDia.map((v) => v.turno || 'Día Completo')).size < anotadasDelDia.length && (
+                        <p className="text-xs font-black text-rose-700">⚠ Hay un turno anotado más de una vez. Revisa que no sea la misma plata.</p>
+                    )}
+                    {r.nCajas > 0 && <p className="text-xs font-bold">Puede ser la misma plata de las cajas de abajo: no se suman.</p>}
+                </div>
+            )}
 
             {r.nCajas === 0 ? (
                 <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-800 font-bold">
-                    El {titulo} no tiene cuadres de caja guardados.
+                    El {titulo} no tiene cuadres de caja guardados{anotadasDelDia.length > 0 ? ', pero sí está anotado arriba' : ''}.
                 </div>
             ) : (
                 <>
