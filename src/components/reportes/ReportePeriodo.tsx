@@ -3,11 +3,11 @@ import { toast } from 'sonner';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/lib/database';
-import { ventasReales } from '@/lib/utilidad';
+import { conSalidas, ventasReales } from '@/lib/utilidad';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { hoyLocal } from '@/lib/fecha-local';
-import { inicioDe, reportePeriodo, ritmo, salidas, type Periodo } from '@/lib/reporte-periodo';
+import { inicioDe, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
 
 const PERIODOS: [Periodo, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['tres', '3 semanas'], ['mes', 'Mes']];
 const corta = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
@@ -21,7 +21,8 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     const cargar = useCallback(() => {
         Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllSesionesCaja(), db.getAllVentas()])
             .then(([g, r, c, v]) => setDatos({
-                ventas: ventasReales(c as never, getVentasDiarias(), v as never),
+                // Venta completa: lo pagado se resta aparte.
+                ventas: ventasReales(c as never, conSalidas(getVentasDiarias()), v as never),
                 pagos: salidas(g as never, r as never),
             }))
             .catch(() => toast.error('No se pudo armar el reporte.'));
@@ -40,6 +41,7 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     // Hoy todavía no se ha cerrado: no cuenta como faltante.
     const faltan = r.faltan.filter((f) => f < hoy);
     const sinNomina = (periodo === 'quincena' || periodo === 'mes') && !r.grupos.find((g) => g.grupo === 'Nómina')?.total;
+    const deCaja = salidasDeCaja(getVentasDiarias(), desde, hasta);
     const rojo = r.queda < 0 ? 'text-red-600 dark:text-red-400' : '';
 
     return (
@@ -73,6 +75,12 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
                         <span>{r.queda < 0 ? 'Salió de más' : 'Va quedando'}</span><span>{formatCurrency(Math.abs(r.queda))}</span>
                     </p>
                 </div>
+
+                {deCaja > 0 && (
+                    <p className="rounded-xl bg-amber-50 dark:bg-amber-950 p-2 text-xs font-bold">
+                        En Venta del Día anotaste {formatCurrency(deCaja)} en «Gastos/Salidas». Solo se restan aquí si también están anotados como pagados.
+                    </p>
+                )}
 
                 {r.dias.length > 1 && (r.vendido > 0 || r.pagado > 0) && (
                     <div className="h-52 -ml-2">

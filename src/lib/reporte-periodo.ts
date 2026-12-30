@@ -60,6 +60,12 @@ export function reportePeriodo(ventas: Map<number, number>, pagos: ReturnType<ty
     };
 }
 
+/** «Gastos/Salidas» anotadas en Venta del Día dentro del periodo. */
+export function salidasDeCaja(diarias: { fecha: string; cajas?: Record<string, string | number> }[], desde: string, hasta: string): number {
+    return Math.round(diarias.filter((v) => v.fecha.slice(0, 10) >= desde && v.fecha.slice(0, 10) <= hasta)
+        .reduce((s, v) => s + (Number(v.cajas?.['Gastos/Salidas']) || 0), 0));
+}
+
 /**
  * Cuánto quedaría en 15 días y en un mes al ritmo de las últimas 4 semanas:
  * venta promedio de los días anotados menos lo pagado por día. Con menos de 7 días anotados no hay cifra.

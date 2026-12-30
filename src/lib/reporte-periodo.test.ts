@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
-import { inicioDe, reportePeriodo, ritmo, salidas } from './reporte-periodo';
+import { inicioDe, reportePeriodo, ritmo, salidas, salidasDeCaja } from './reporte-periodo';
 import { dia } from './capital-funcionar';
+import { conSalidas, ventasReales } from './utilidad';
 
 const gasto = (id: string, fecha: string, monto: number, extra: object = {}) =>
     ({ id, fecha, monto, estado: 'pagado', categoria: 'Otros', ...extra });
@@ -25,6 +26,13 @@ describe('reporte por periodo', () => {
         const r = reportePeriodo(new Map([[dia('2026-12-28'), 1000]]), pagos, '2026-12-28', '2026-12-29');
         expect(r).toMatchObject({ vendido: 1000, pagado: 170, queda: 830, diasConVenta: 1, faltan: ['2026-12-29'] });
         expect(r.grupos.map((g) => g.total)).toEqual([100, 50, 20, 0, 0]);
+    });
+
+    it('no resta dos veces una salida de caja que también está como gasto', () => {
+        const diarias = [{ fecha: '2026-12-28', total: 800000, cajas: { Principal: 1000000, 'Gastos/Salidas': 200000 } }];
+        const r = reportePeriodo(ventasReales([], conSalidas(diarias), []), salidas([gasto('1', '2026-12-28', 200000)], []), '2026-12-28', '2026-12-28');
+        expect(r).toMatchObject({ vendido: 1000000, pagado: 200000, queda: 800000 });
+        expect(salidasDeCaja(diarias, '2026-12-28', '2026-12-28')).toBe(200000);
     });
 
     it('no proyecta con pocos días anotados', () => {
