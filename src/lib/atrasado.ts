@@ -1,6 +1,6 @@
 /** Acceso directo al registro de un cierre atrasado, con la fecha y el turno ya puestos. */
 const CLAVE = 'dp_atrasado';
-export interface Atrasado { fecha?: string; turno?: 'Mañana' | 'Tarde-Noche' | 'Día Completo' }
+export interface Atrasado { fecha?: string; turno?: 'Mañana' | 'Tarde-Noche' | 'Día Completo'; /** id de un cierre ya anotado que se va a corregir */ corregir?: string }
 
 export function irARegistrarAtrasado(pedido: Atrasado = {}): void {
     sessionStorage.setItem(CLAVE, JSON.stringify(pedido));

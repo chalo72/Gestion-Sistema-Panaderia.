@@ -76,14 +76,6 @@ export function VentaDiariaRapidaForm(props: Props) {
 
     const [cajaExtraNombre, setCajaExtraNombre] = useState('');
 
-    // Si se llegó desde Caja o desde el aviso «Falta registrar», la fecha y el turno vienen puestos.
-    useEffect(() => {
-        const pedido = leerAtrasado();
-        if (!pedido) return;
-        olvidarAtrasado();
-        setFormVenta((p) => ({ ...p, fecha: pedido.fecha || p.fecha, turno: pedido.turno || p.turno }));
-    }, [setFormVenta]);
-
     // Las mismas cajas que muestra el Historial de Caja.
     const [sesiones, setSesiones] = useState<any[] | null>(null);
     useEffect(() => {
@@ -195,6 +187,16 @@ export function VentaDiariaRapidaForm(props: Props) {
         setEditando({ id: v.id, antes: Number(v.total) || 0 });
         document.getElementById('venta-rapida-inicio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
+
+    // Si se llegó desde Caja o desde un aviso: la fecha y el turno vienen puestos, o el cierre a corregir.
+    useEffect(() => {
+        const pedido = leerAtrasado();
+        if (!pedido) return;
+        olvidarAtrasado();
+        const guardado = pedido.corregir ? getVentasDiarias().find((v) => v.id === pedido.corregir) : undefined;
+        if (guardado) { corregir(guardado); return; }
+        setFormVenta((p) => ({ ...p, fecha: pedido.fecha || p.fecha, turno: pedido.turno || p.turno }));
+    }, [setFormVenta]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const cancelarCorreccion = () => {
         setEditando(null);
