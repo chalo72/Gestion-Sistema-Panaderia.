@@ -108,7 +108,6 @@ export function VentaDiariaRapidaForm(props: Props) {
     // A medias: entre lo anotado y la Caja solo aparece la Mañana o solo la Tarde-Noche.
     const turnoUnicoDe = (d: string) => {
         const anotados = cierres.filter((v) => (v.fecha || '').slice(0, 10) === d).map((v) => v.turno || 'Día Completo');
-        if (!anotados.length) return null;
         const turnos = new Set([...anotados, ...enCaja(d).map((t) => (t.turno === 'Mañana' ? 'Mañana' : 'Tarde-Noche'))]);
         return turnos.size === 1 && !turnos.has('Día Completo') ? [...turnos][0] : null;
     };
@@ -348,7 +347,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                     ? 'rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-sky-950 p-2 text-xs font-bold text-sky-900 dark:text-sky-100'
                     : 'rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs font-bold text-amber-800 dark:text-amber-200'}>
                     {fechasEnCaja.has(formVenta.fecha)
-                        ? `🔵 El ${formVenta.fecha} ya tiene cierre en Caja. No lo anotes otra vez.`
+                        ? `🔵 El ${formVenta.fecha} ya tiene cierre en Caja. No lo anotes otra vez.${turnoUnicoDe(formVenta.fecha) ? ` Ojo: solo está el turno ${turnoUnicoDe(formVenta.fecha)}.` : ''}`
                         : `⬜ El ${formVenta.fecha} todavía no tiene cierre. Puedes registrarlo.`}
                 </div>
             )}
@@ -384,10 +383,10 @@ export function VentaDiariaRapidaForm(props: Props) {
                                 title={soloTurno ? `${d}: solo ${soloTurno}` : tiene ? `${d}: ya registrado` : soloCaja ? `${d}: cerrado en Caja` : `${d}: falta`}
                                 className={
                                     'w-9 h-9 rounded-lg text-[11px] font-black tabular-nums border-2 ' +
-                                    (soloCaja
-                                        ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100 border-sky-500'
-                                        : soloTurno
+                                    (soloTurno
                                         ? 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100 border-amber-500'
+                                        : soloCaja
+                                        ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100 border-sky-500'
                                         : tiene
                                         ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-300'
                                         : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-300') +
