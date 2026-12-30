@@ -20,7 +20,9 @@ export function porCajaBoveda(movimientos: MovimientoBoveda[], desde: string, ha
         const f = fechaLocal(new Date(m.fecha));
         if (f < desde || f > hasta || m.metodoPago === 'Ajuste') continue;
         const monto = Number(m.monto) || 0;
-        const reverso = /^(Reverso|Devuelve)/.test(m.motivo || '');
+       
+        // Un Egreso nunca es devolución: deshacer una corrección vuelve a sacar la plata.
+        const reverso = m.tipo !== 'Egreso' && /^(Reverso|Devuelve|Devolución nómina)/.test(m.motivo || '');
         if (m.tipo !== 'Egreso') sumar(m.bovedaDestinoId, reverso ? 'salio' : 'entro', reverso ? -monto : monto);
         if (m.tipo !== 'Ingreso') sumar(m.bovedaOrigenId, reverso ? 'entro' : 'salio', reverso ? -monto : monto);
     }

@@ -20,7 +20,7 @@ export function inicioDe(periodo: Periodo, hasta: string): string {
 }
 
 function grupoDe(g: GastoR): Grupo {
-    if (g.categoria === 'Nómina') return 'Nómina';
+    if (/^n[oó]mina$/i.test(g.categoria || '')) return 'Nómina';
     if (g.categoria === 'Arriendo' || g.categoria === 'Servicios') return 'Arriendo y servicios';
     if (g.categoria === 'Familia') return 'Familia';
     return g.proveedorId ? 'Proveedores' : 'Otros';

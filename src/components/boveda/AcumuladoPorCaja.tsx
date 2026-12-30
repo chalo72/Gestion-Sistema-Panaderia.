@@ -17,6 +17,8 @@ export function AcumuladoPorCaja({ bovedas, movimientos, formatCurrency }: {
     const filas = bovedas.map((b) => ({ b, ...(mov.get(b.id) || { entro: 0, salio: 0 }) }))
         .filter((f) => f.entro || f.salio || f.b.saldo)
         .sort((x, y) => y.entro - x.entro || y.b.saldo - x.b.saldo);
+    // En el total, pasar plata de una caja a otra no es plata que entra ni sale.
+    const total = [...porCajaBoveda(movimientos.filter((m) => m.tipo !== 'Transferencia'), desde, hasta).values()];
     const corta = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
 
     return (
@@ -46,7 +48,7 @@ export function AcumuladoPorCaja({ bovedas, movimientos, formatCurrency }: {
                 {filas.length === 0 && <p className="text-sm font-bold">Todavía no hay movimientos en las cajas.</p>}
                 <p className="flex justify-between gap-2 font-black tabular-nums border-t-2 border-slate-200 dark:border-slate-700 pt-2">
                     <span>Todas: entró / salió</span>
-                    <span>{formatCurrency(filas.reduce((s, f) => s + f.entro, 0))} / {formatCurrency(filas.reduce((s, f) => s + f.salio, 0))}</span>
+                    <span>{formatCurrency(total.reduce((s, f) => s + f.entro, 0))} / {formatCurrency(total.reduce((s, f) => s + f.salio, 0))}</span>
                 </p>
             </CardContent>
         </Card>

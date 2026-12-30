@@ -45,7 +45,7 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     const deCaja = salidasDeCaja(getVentasDiarias(), desde, hasta);
     // Se paga de lo acumulado en cada caja, no solo de lo vendido en el periodo.
     const bovedas = getBovedas();
-    const nombreCaja = (id: string) => bovedas.find((b) => b.id === id)?.nombre || 'Sin caja anotada';
+    const nombreCaja = (id: string) => bovedas.find((b) => b.id === id)?.nombre || 'Otros pagos (sin caja de la Bóveda)';
     const porCaja = pagadoPorCaja(datos.pagos, desde, hasta);
     const conPlata = bovedas.filter((b) => b.saldo).sort((a, b) => b.saldo - a.saldo);
     const acumulado = conPlata.reduce((s, b) => s + b.saldo, 0);

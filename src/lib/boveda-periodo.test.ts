@@ -20,4 +20,20 @@ describe('acumulado por caja en la Bóveda', () => {
         expect(r.get('p')).toEqual({ entro: 1100, salio: 300 });
         expect(r.get('h')).toEqual({ entro: 0, salio: 100 });
     });
+
+    it('devolución de nómina y pago corregido que luego se deshace', () => {
+        const hoy = (l: MovimientoBoveda[]) => porCajaBoveda(l, '2026-12-29', '2026-12-29').get('p');
+        expect(hoy([
+            mov('Egreso', 500, { bovedaOrigenId: 'p' }),
+            mov('Ingreso', 200, { bovedaDestinoId: 'p', motivo: 'Devolución nómina Ana' }),
+        ])).toEqual({ entro: 0, salio: 300 });
+        expect(hoy([
+            mov('Egreso', 100, { bovedaOrigenId: 'p' }),
+            mov('Ingreso', 100, { bovedaDestinoId: 'p', motivo: 'Reverso: queso' }),
+            mov('Egreso', 150, { bovedaOrigenId: 'p' }),
+            mov('Ingreso', 150, { bovedaDestinoId: 'p', motivo: 'Reverso gasto anulado: queso' }),
+            mov('Egreso', 100, { bovedaOrigenId: 'p', motivo: 'Reverso gasto anulado: queso' }),
+            mov('Ingreso', 100, { bovedaDestinoId: 'p', motivo: 'Reverso gasto anulado: queso' }),
+        ])).toEqual({ entro: 0, salio: 0 });
+    });
 });
