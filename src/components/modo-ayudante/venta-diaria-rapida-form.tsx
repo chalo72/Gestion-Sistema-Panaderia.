@@ -486,9 +486,10 @@ export function VentaDiariaRapidaForm(props: Props) {
                     return (
                         <div className="space-y-1.5">
                             {ultimas.map((vd: any, idx: number) => {
-                                const totalEf = Object.values(vd.cajas || {}).reduce((s: number, v: any) => s + (Number(v) || 0), 0) + (Number(vd.totalEfectivo) || 0);
+                                // El total guardado manda: las «Gastos/Salidas» restan, no suman.
+                                const total = Number(vd.total) || 0;
+                                const salidas = Number(vd.cajas?.['Gastos/Salidas']) || 0;
                                 const totalOtros = (Number(vd.totalNequi) || 0) + (Number(vd.totalTransferencia) || 0) + (Number(vd.totalCredito) || 0);
-                                const granTotal = totalEf + totalOtros;
 
                                 return (
                                     <div
@@ -512,11 +513,13 @@ export function VentaDiariaRapidaForm(props: Props) {
                                         </div>
                                         <div className="text-right shrink-0">
                                             <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                                                {props.formatCurrency(granTotal)}
+                                                {props.formatCurrency(total)}
                                             </span>
-                                            {totalOtros > 0 && (
+                                            {(salidas > 0 || totalOtros > 0) && (
                                                 <p className="text-[9px] text-slate-400">
-                                                    Ef: {props.formatCurrency(totalEf)} · Dig: {props.formatCurrency(totalOtros)}
+                                                    Cajas: {props.formatCurrency(total - totalOtros + salidas)}
+                                                    {totalOtros > 0 && ` · Dig: ${props.formatCurrency(totalOtros)}`}
+                                                    {salidas > 0 && ` · Salidas: −${props.formatCurrency(salidas)}`}
                                                 </p>
                                             )}
                                         </div>
