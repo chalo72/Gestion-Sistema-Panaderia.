@@ -63,7 +63,7 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
         gastos.forEach(g => {
             // Lo pendiente o anulado no salió: igual que en «Cómo voy».
             if (g.esIngreso || g.estado === 'pendiente' || g.estado === 'anulado') return;
-            const dateStr = (g.fecha || '').slice(0, 10);
+            const dateStr = ymdLocal(g.fecha);
             if (!dateStr) return;
             const key = rango === '12m' ? dateStr.slice(0, 7) : dateStr;
             if (map.has(key)) {
@@ -81,7 +81,7 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
 
         gastos.forEach(g => {
             if (g.esIngreso || g.estado === 'pendiente' || g.estado === 'anulado') return;
-            const dStr = (g.fecha || '').slice(0, 10);
+            const dStr = ymdLocal(g.fecha);
             if (dStr >= limitStr) {
                 const cat = g.categoria || 'otros';
                 catMap.set(cat, (catMap.get(cat) || 0) + (Number(g.monto) || 0));
@@ -102,7 +102,7 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
         const limitStr = desde;
 
         ventasPOS.forEach(v => {
-            const dateStr = (v.fecha || '').slice(0, 10);
+            const dateStr = ymdLocal(v.fecha);
             if (dateStr >= limitStr) {
                 const hour = new Date(v.fecha).getHours();
                 if (hourMap.has(hour) || (hour >= 0 && hour <= 23)) {
@@ -127,7 +127,7 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
         const limitStr = desde;
 
         ventasPOS.forEach(v => {
-            const dateStr = (v.fecha || '').slice(0, 10);
+            const dateStr = ymdLocal(v.fecha);
             if (dateStr >= limitStr && Array.isArray(v.items)) {
                 v.items.forEach((item: any) => {
                     const name = item.producto || 'Desconocido';
