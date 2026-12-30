@@ -23,6 +23,7 @@ import { useReportesData, type ReportesProps } from '@/hooks/useReportesData';
 import { CAJAS_POS_DEFAULT, claveCaja } from '@/lib/boveda-pos-sync';
 import { cajasCerradas, sinCajasRepetidas } from '@/lib/atrasado';
 import { db } from '@/lib/database';
+import { resumenCajasDelDia } from '@/lib/historial-cajas';
 import { simularDigital } from '@/lib/digital-dia';
 import { diaDeLaCaja } from '@/lib/fecha-local';
 
@@ -83,15 +84,32 @@ export function VentaDiariaRapidaForm(props: Props) {
         setFormVenta((p) => ({ ...p, fecha: pedido.fecha || p.fecha, turno: pedido.turno || p.turno }));
     }, [setFormVenta]);
 
+    // Las mismas cajas que muestra el Historial de Caja.
+    const [sesiones, setSesiones] = useState<any[] | null>(null);
+    useEffect(() => {
+        const cargar = () => { db.getAllSesionesCaja().then(setSesiones).catch(() => {}); };
+        cargar();
+        window.addEventListener('dp_sesiones_caja_changed', cargar);
+        window.addEventListener('nexus-realtime-change', cargar);
+        return () => {
+            window.removeEventListener('dp_sesiones_caja_changed', cargar);
+            window.removeEventListener('nexus-realtime-change', cargar);
+        };
+    }, []);
     // 🩹 2026-10-09: ¿qué días ya tienen cierre? (para no repetir días)
     const cierres = getVentasDiarias();
     const fechasConCierre = new Set(cierres.map((v) => (v.fecha || '').slice(0, 10)));
     const hoy = fechaLocalHoy();
     const ultimosDias = Array.from({ length: DIAS_A_REVISAR }, (_, i) => sumarDias(hoy, -(DIAS_A_REVISAR - 1) + i));
-    const diasFaltantes = ultimosDias.filter((d) => !fechasConCierre.has(d));
-    // A medias: solo se anotó la Mañana o solo la Tarde-Noche.
+    // Turnos con plata cerrada en Caja, tal como salen en el Historial.
+    const enCaja = (d: string) => resumenCajasDelDia(sesiones || [], [], d).turnos.filter((t) => t.cierre > 0);
+    const fechasEnCaja = new Set([...ultimosDias, formVenta.fecha].filter((d) => enCaja(d).length > 0));
+    const diasFaltantes = ultimosDias.filter((d) => !fechasConCierre.has(d) && !fechasEnCaja.has(d));
+    // A medias: entre lo anotado y la Caja solo aparece la Mañana o solo la Tarde-Noche.
     const turnoUnicoDe = (d: string) => {
-        const turnos = new Set(cierres.filter((v) => (v.fecha || '').slice(0, 10) === d).map((v) => v.turno || 'Día Completo'));
+        const anotados = cierres.filter((v) => (v.fecha || '').slice(0, 10) === d).map((v) => v.turno || 'Día Completo');
+        if (!anotados.length) return null;
+        const turnos = new Set([...anotados, ...enCaja(d).map((t) => (t.turno === 'Mañana' ? 'Mañana' : 'Tarde-Noche'))]);
         return turnos.size === 1 && !turnos.has('Día Completo') ? [...turnos][0] : null;
     };
     const diasAMedias = ultimosDias.filter((d) => turnoUnicoDe(d));
@@ -107,18 +125,6 @@ export function VentaDiariaRapidaForm(props: Props) {
         toast.info(`Pasando al ${siguiente}`);
     };
 
-    // Lo que ya cerraron las cajas de ese día: para preguntar en vez de adivinar.
-    const [sesiones, setSesiones] = useState<any[] | null>(null);
-    useEffect(() => {
-        const cargar = () => { db.getAllSesionesCaja().then(setSesiones).catch(() => {}); };
-        cargar();
-        window.addEventListener('dp_sesiones_caja_changed', cargar);
-        window.addEventListener('nexus-realtime-change', cargar);
-        return () => {
-            window.removeEventListener('dp_sesiones_caja_changed', cargar);
-            window.removeEventListener('nexus-realtime-change', cargar);
-        };
-    }, []);
     const yaCerradas = cajasCerradas(sesiones || [], formVenta.fecha, { clave: claveCaja, dia: (c) => diaDeLaCaja(c as never), cuadre: (c) => ventaDesdeCuadre(c as never) });
     const [repetidas, setRepetidas] = useState<string[] | null>(null);
     useEffect(() => setRepetidas(null), [formVenta.fecha, formVenta.turno, (formVenta as any).cajas]);
@@ -338,8 +344,23 @@ export function VentaDiariaRapidaForm(props: Props) {
                     </button>
                 </div>
             ) : (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs font-bold text-amber-800 dark:text-amber-200">
-                    ⬜ El {formVenta.fecha} todavía no tiene cierre. Puedes registrarlo.
+                <div className={fechasEnCaja.has(formVenta.fecha)
+                    ? 'rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-sky-950 p-2 text-xs font-bold text-sky-900 dark:text-sky-100'
+                    : 'rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs font-bold text-amber-800 dark:text-amber-200'}>
+                    {fechasEnCaja.has(formVenta.fecha)
+                        ? `🔵 El ${formVenta.fecha} ya tiene cierre en Caja. No lo anotes otra vez.`
+                        : `⬜ El ${formVenta.fecha} todavía no tiene cierre. Puedes registrarlo.`}
+                </div>
+            )}
+
+            {fechasEnCaja.has(formVenta.fecha) && (
+                <div className="rounded-xl border border-sky-300 bg-white dark:bg-slate-900 p-2.5 space-y-1 text-slate-900 dark:text-white">
+                    <p className="text-[10px] font-black uppercase">En el Historial de Caja</p>
+                    {enCaja(formVenta.fecha).map((t) => (
+                        <p key={t.turno} className="text-xs font-bold">
+                            Turno {t.turno}: {fmtPesos(t.cierre)} · {t.cajas.length} cajas{t.abiertas > 0 && `, ${t.abiertas} abiertas`}
+                        </p>
+                    ))}
                 </div>
             )}
 
@@ -352,6 +373,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                     {ultimosDias.map((d) => {
                         const tiene = fechasConCierre.has(d);
                         const soloTurno = turnoUnicoDe(d);
+                        const soloCaja = !tiene && fechasEnCaja.has(d);
                         const elegido = d === formVenta.fecha;
                         return (
                             <button
@@ -359,10 +381,12 @@ export function VentaDiariaRapidaForm(props: Props) {
                                 key={d}
                                 type="button"
                                 onClick={() => setFormVenta((p) => ({ ...p, fecha: d }))}
-                                title={soloTurno ? `${d}: solo ${soloTurno}` : tiene ? `${d}: ya registrado` : `${d}: falta`}
+                                title={soloTurno ? `${d}: solo ${soloTurno}` : tiene ? `${d}: ya registrado` : soloCaja ? `${d}: cerrado en Caja` : `${d}: falta`}
                                 className={
                                     'w-9 h-9 rounded-lg text-[11px] font-black tabular-nums border-2 ' +
-                                    (soloTurno
+                                    (soloCaja
+                                        ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100 border-sky-500'
+                                        : soloTurno
                                         ? 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100 border-amber-500'
                                         : tiene
                                         ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 border-emerald-300'
@@ -375,7 +399,7 @@ export function VentaDiariaRapidaForm(props: Props) {
                         );
                     })}
                 </div>
-                <p className="mt-1 text-[11px] font-bold text-muted-foreground">Verde: listo · Amarillo: un solo turno · Rojo: falta</p>
+                <p className="mt-1 text-[11px] font-bold text-muted-foreground">Verde: listo · Azul: cerrado en Caja · Amarillo: un solo turno · Rojo: falta</p>
             </div>
 
             <div className="space-y-2 border-t border-b border-white/5 py-2">
