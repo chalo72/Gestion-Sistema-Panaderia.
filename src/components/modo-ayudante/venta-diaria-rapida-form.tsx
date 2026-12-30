@@ -16,6 +16,7 @@ import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { getVentasDiarias, fechaLocalHoy, ventaDesdeCuadre } from '@/lib/finanzas-personales';
 import { leerAtrasado, olvidarAtrasado } from '@/lib/atrasado';
+import { DetalleCierre } from '@/components/caja/DetalleCierre';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -328,14 +329,14 @@ export function VentaDiariaRapidaForm(props: Props) {
                             : `✅ El ${formVenta.fecha} ya está registrado`}
                     </p>
                     {cierresDelDia.map((v) => (
-                        <div key={v.id} className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
-                                {v.turno || 'Día Completo'}: {fmtPesos(v.total)}
-                                <span className="block text-[10px] font-medium">{Object.entries(v.cajas || {}).filter(([, m]) => Number(m) > 0).map(([k]) => k).join(', ')}</span>
-                            </p>
-                            <button type="button" onClick={() => corregir(v)} className="shrink-0 rounded-lg border border-emerald-600 px-3 py-2 text-xs font-black text-emerald-800 dark:text-emerald-200">
-                                Ver y corregir
-                            </button>
+                        <div key={v.id} className="rounded-lg border border-emerald-300 bg-white overflow-hidden">
+                            <div className="flex items-center justify-between gap-2 px-3 py-2">
+                                <p className="text-sm font-black text-emerald-900">{v.turno || 'Día Completo'}: {fmtPesos(v.total)}</p>
+                                <button type="button" onClick={() => corregir(v)} className="shrink-0 rounded-lg border border-emerald-600 px-3 py-2 text-xs font-black text-emerald-800">
+                                    Ver y corregir
+                                </button>
+                            </div>
+                            <div className="border-t border-emerald-200"><DetalleCierre v={v} /></div>
                         </div>
                     ))}
                     {new Set(cierresDelDia.map((v) => v.turno || 'Día Completo')).size < cierresDelDia.length && (

@@ -5,21 +5,28 @@ import { formatCurrency } from '@/lib/utils';
 import { TrendingUp, PieChart as PieIcon, BarChart3, Clock, Star, Crown } from 'lucide-react';
 import { MotorPredictivo } from './MotorPredictivo';
 import { ymdLocal } from '@/lib/fecha-local';
+import { inicioDe } from '@/lib/reporte-periodo';
+
+const RANGOS = [['dia', 'Día'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['mes', 'Mes'], ['12m', 'Año']] as const;
+type Rango = typeof RANGOS[number][0];
 
 const COLORS = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#10b981'];
 
 export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { gastos: any[], diasVenta: Map<number, number>, ventasPOS: any[] }) {
-    const [rango, setRango] = useState<'15d' | '30d' | '12m'>('15d');
+    const [rango, setRango] = useState<Rango>('quincena');
+    // Primer día del periodo: el mismo corte de semana y quincena de «Cómo voy».
+    const desde = useMemo(() => {
+        if (rango !== '12m') return inicioDe(rango, ymdLocal(new Date()));
+        const d = new Date();
+        return ymdLocal(new Date(d.getFullYear(), d.getMonth() - 11, 1));
+    }, [rango]);
 
     const data = useMemo(() => {
         const today = new Date();
         const map = new Map<string, { fecha: string; label: string; ingresos: number; gastos: number; order: string }>();
 
-        if (rango === '15d' || rango === '30d') {
-            const days = rango === '15d' ? 15 : 30;
-            for (let i = days - 1; i >= 0; i--) {
-                const d = new Date(today);
-                d.setDate(d.getDate() - i);
+        if (rango !== '12m') {
+            for (const d = new Date(`${desde}T12:00:00`); ymdLocal(d) <= ymdLocal(today); d.setDate(d.getDate() + 1)) {
                 const str = ymdLocal(d);
                 map.set(str, { 
                     fecha: str, 
@@ -54,7 +61,8 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
 
         // Agregar gastos
         gastos.forEach(g => {
-            if (g.esIngreso) return; 
+            // Lo pendiente o anulado no salió: igual que en «Cómo voy».
+            if (g.esIngreso || g.estado === 'pendiente' || g.estado === 'anulado') return;
             const dateStr = (g.fecha || '').slice(0, 10);
             if (!dateStr) return;
             const key = rango === '12m' ? dateStr.slice(0, 7) : dateStr;
@@ -64,20 +72,15 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
         });
 
         return Array.from(map.values()).sort((a, b) => a.order.localeCompare(b.order));
-    }, [gastos, diasVenta, rango]);
+    }, [gastos, diasVenta, rango, desde]);
 
     // Calcular distribución de gastos (Categorías)
     const gastosPorCategoria = useMemo(() => {
         const catMap = new Map<string, number>();
-        let limitDate = new Date();
-        if (rango === '15d') limitDate.setDate(limitDate.getDate() - 15);
-        else if (rango === '30d') limitDate.setDate(limitDate.getDate() - 30);
-        else limitDate.setMonth(limitDate.getMonth() - 12);
-        
-        const limitStr = ymdLocal(limitDate);
+        const limitStr = desde;
 
         gastos.forEach(g => {
-            if (g.esIngreso) return;
+            if (g.esIngreso || g.estado === 'pendiente' || g.estado === 'anulado') return;
             const dStr = (g.fecha || '').slice(0, 10);
             if (dStr >= limitStr) {
                 const cat = g.categoria || 'otros';
@@ -89,19 +92,14 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
             .map(([name, value]) => ({ name, value }))
             .sort((a, b) => b.value - a.value)
             .filter(i => i.value > 0);
-    }, [gastos, rango]);
+    }, [gastos, desde]);
 
     // Calcular Horas Pico (solo ventas POS)
     const horasPico = useMemo(() => {
         const hourMap = new Map<number, number>();
         for (let i = 6; i <= 21; i++) hourMap.set(i, 0);
 
-        let limitDate = new Date();
-        if (rango === '15d') limitDate.setDate(limitDate.getDate() - 15);
-        else if (rango === '30d') limitDate.setDate(limitDate.getDate() - 30);
-        else limitDate.setMonth(limitDate.getMonth() - 12);
-        
-        const limitStr = ymdLocal(limitDate);
+        const limitStr = desde;
 
         ventasPOS.forEach(v => {
             const dateStr = (v.fecha || '').slice(0, 10);
@@ -121,17 +119,12 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
             }))
             .sort((a, b) => a.horaNum - b.horaNum)
             .filter(h => h.ventas > 0 || (h.horaNum >= 6 && h.horaNum <= 21));
-    }, [ventasPOS, rango]);
+    }, [ventasPOS, desde]);
 
     // Calcular Productos Estrella
     const productosEstrella = useMemo(() => {
         const prodMap = new Map<string, { cantidad: number; ingresos: number }>();
-        let limitDate = new Date();
-        if (rango === '15d') limitDate.setDate(limitDate.getDate() - 15);
-        else if (rango === '30d') limitDate.setDate(limitDate.getDate() - 30);
-        else limitDate.setMonth(limitDate.getMonth() - 12);
-        
-        const limitStr = ymdLocal(limitDate);
+        const limitStr = desde;
 
         ventasPOS.forEach(v => {
             const dateStr = (v.fecha || '').slice(0, 10);
@@ -151,7 +144,7 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
             .map(([nombre, stats]) => ({ nombre, ...stats }))
             .sort((a, b) => b.ingresos - a.ingresos)
             .slice(0, 6);
-    }, [ventasPOS, rango]);
+    }, [ventasPOS, desde]);
 
     const totalIngresos = data.reduce((s, i) => s + i.ingresos, 0);
     const totalGastos = data.reduce((s, i) => s + i.gastos, 0);
@@ -168,16 +161,12 @@ export function DashboardGraficos({ gastos = [], diasVenta, ventasPOS = [] }: { 
                     <p className="text-sm text-slate-500">Métricas y tendencias visuales</p>
                 </div>
                 
-                <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg">
-                    <button onClick={() => setRango('15d')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${rango === '15d' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`}>
-                        15 Días
-                    </button>
-                    <button onClick={() => setRango('30d')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${rango === '30d' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`}>
-                        1 Mes
-                    </button>
-                    <button onClick={() => setRango('12m')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${rango === '12m' ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`}>
-                        1 Año
-                    </button>
+                <div className="flex flex-wrap bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg">
+                    {RANGOS.map(([id, nombre]) => (
+                        <button key={id} type="button" aria-pressed={rango === id} onClick={() => setRango(id)} className={`h-10 px-3 text-sm font-bold rounded-md transition-colors ${rango === id ? 'bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                            {nombre}
+                        </button>
+                    ))}
                 </div>
             </div>
 
