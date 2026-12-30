@@ -29,7 +29,7 @@ export function MotorPredictivo({ ventas = [] }: { ventas: Venta[] }) {
         const limiteStr = ymdLocal(limiteFecha);
 
         ventas.forEach(v => {
-            const dateStr = (v.fecha || '').slice(0, 10);
+            const dateStr = ymdLocal(v.fecha);
             if (dateStr >= limiteStr) {
                 ventasPorDia.set(dateStr, (ventasPorDia.get(dateStr) || 0) + (Number(v.total) || 0));
                 
