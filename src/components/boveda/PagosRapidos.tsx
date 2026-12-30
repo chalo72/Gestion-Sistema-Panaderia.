@@ -144,11 +144,20 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
             <span className="font-black shrink-0">{formatCurrency(monto)}</span>
         </label>
     );
-    const totalSemana = semana.reduce((s, x) => s + x.monto, 0) + otrosSemana.reduce((s, g) => s + g.monto, 0);
-
-    // La misma cuenta de ventas que usa la quincena, de lunes a hoy.
-    const vendidos = [...ventasReales(cajas as never, getVentasDiarias(), tickets)].filter(([d]) => d >= dia(lunesDe(hoy)) && d <= dia(hoy));
-    const vendido = Math.round(vendidos.reduce((s, [, v]) => s + v, 0));
+    // Semana (lunes a hoy) y quincena (1–15 o 16 en adelante) con la misma cuenta.
+    const inicioQuincena = `${hoy.slice(0, 8)}${Number(hoy.slice(8, 10)) <= 15 ? '01' : '16'}`;
+    const ventas = [...ventasReales(cajas as never, getVentasDiarias(), tickets)];
+    const corte = (desde: string) => {
+        const entra = (f: string) => dia(f) >= dia(desde) && dia(f) <= dia(hoy);
+        const dias = ventas.filter(([d]) => d >= dia(desde) && d <= dia(hoy));
+        const entro = Math.round(dias.reduce((s, [, v]) => s + v, 0));
+        // Todo lo anotado como pagado: proveedores y los demás gastos, de cualquier pantalla.
+        const salio = Math.round(pagos.filter((x) => entra(x.fecha)).reduce((s, x) => s + x.monto, 0)
+            + gastos.filter((g) => g.estado !== 'anulado' && !g.proveedorId && entra(g.fecha)).reduce((s, g) => s + (Number(g.monto) || 0), 0));
+        return { entro, salio, queda: entro - salio, dias: dias.length };
+    };
+    const cortes = [corte(lunesDe(hoy)), corte(inicioQuincena)];
+    const rojo = (n: number) => (n < 0 ? 'text-red-600 dark:text-red-400' : '');
 
     return (
         <Card className="rounded-3xl">
@@ -156,12 +165,18 @@ export function PagosRapidos({ formatCurrency, usuario }: { formatCurrency: (v: 
                 <div>
                     <h3 className="font-black text-lg">Anotar lo que salió</h3>
                     <p className="text-xs">Marca quién llegó y cuánto pagaste. No mueve inventario.</p>
-                    <div className="mt-2 space-y-1 text-sm font-black">
-                        <p className="flex justify-between gap-2"><span>Vendido esta semana</span><span className="text-emerald-700 dark:text-emerald-400">{formatCurrency(vendido)}</span></p>
-                        <p className="flex justify-between gap-2"><span>Salió esta semana</span><span>{formatCurrency(totalSemana)}</span></p>
-                        <p className="flex justify-between gap-2 border-t border-slate-200 dark:border-slate-700 pt-1"><span>{vendido >= totalSemana ? 'Va quedando' : 'Salió de más'}</span><span className={vendido >= totalSemana ? '' : 'text-red-600 dark:text-red-400'}>{formatCurrency(Math.abs(vendido - totalSemana))}</span></p>
+                    <div className="mt-2 grid grid-cols-[auto_1fr_1fr] gap-x-2 gap-y-1 text-sm font-black tabular-nums" data-semana-quincena>
+                        <span />
+                        <span className="text-right text-xs">Esta semana</span>
+                        <span className="text-right text-xs">Esta quincena</span>
+                        <span>Entró</span>
+                        {cortes.map((c, i) => <span key={i} className="text-right text-emerald-700 dark:text-emerald-400">{formatCurrency(c.entro)}</span>)}
+                        <span>Se pagó</span>
+                        {cortes.map((c, i) => <span key={i} className="text-right">{formatCurrency(c.salio)}</span>)}
+                        <span className="border-t border-slate-200 dark:border-slate-700 pt-1">Queda</span>
+                        {cortes.map((c, i) => <span key={i} className={`text-right border-t border-slate-200 dark:border-slate-700 pt-1 ${rojo(c.queda)}`}>{formatCurrency(c.queda)}</span>)}
                     </div>
-                    <p className="text-xs">De lunes a hoy. {vendidos.length} {vendidos.length === 1 ? 'día' : 'días'} con venta anotada en este aparato.</p>
+                    <p className="text-xs">Semana desde el lunes; quincena desde el {Number(inicioQuincena.slice(8, 10))}. Días con venta en este aparato: {cortes[0].dias} y {cortes[1].dias}.</p>
                 </div>
                 <Button onClick={() => setAbierto(!abierto)} className="w-full h-12 rounded-xl font-black">{abierto ? 'Cerrar' : 'Marcar pagos'}</Button>
                 {abierto && (
