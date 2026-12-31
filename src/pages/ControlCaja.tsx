@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/lib/database';
+import { conTurno } from '@/lib/cambiar-turno';
 import { hoyLocalYMD, ymdLocalDeISO } from '@/lib/fecha-local';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1089,16 +1090,20 @@ export function ControlCaja({
 
     // Solo cambia la etiqueta del turno; no abre, cierra ni mueve plata.
     const handleCambiarTurno = async (lista: CajaSesion[], turno: 'Mañana' | 'Tarde') => {
+        if (!esAdmin) return;
         const nombres = lista.map(s => getNombreCaja(s)).join(', ');
         if (!window.confirm(`¿Pasar al turno ${turno}: ${nombres}?`)) return;
         try {
+            // Se parte de lo más nuevo (este equipo y la nube), no de lo que muestra la pantalla,
+            // para no devolver a «abierta» una caja que ya cerraron en otro aparato.
             const { supabaseDB } = await import('@/lib/supabase-sync-bridge');
-            for (const s of lista) {
-                const nueva = { ...s, turno } as CajaSesion;
-                await db.updateSesionCaja(nueva as any);
-                supabaseDB.updateSesionCaja(nueva as any).catch(() => {});
-                setSesionesLocales(prev => prev.map(x => x.id === nueva.id ? nueva : x));
-            }
+            const nube: any[] = await Promise.race([
+                supabaseDB.getAllSesionesCaja().catch(() => []),
+                new Promise<any[]>(ok => setTimeout(() => ok([]), 4000)),
+            ]);
+            const nuevas = conTurno(lista, await db.getAllSesionesCaja() as any[], nube, turno);
+            for (const nueva of nuevas) await db.updateSesionCaja(nueva as any);
+            setSesionesLocales(prev => prev.map(x => nuevas.find(n => n.id === x.id) || x));
             window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
             toast.success(`Turno cambiado a ${turno}`);
         } catch {
