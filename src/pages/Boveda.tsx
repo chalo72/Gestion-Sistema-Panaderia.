@@ -24,7 +24,7 @@ import { FlujoCajaProyector } from '@/components/boveda/FlujoCaja';
 import { PagarDesdeCaja } from '@/components/boveda/PagarDesdeCaja';
 import { CuadrarCajas } from '@/components/boveda/CuadrarCajas';
 import { CapitalFuncionar } from '@/components/boveda/CapitalFuncionar';
-import { AcumuladoPorCaja } from '@/components/boveda/AcumuladoPorCaja';
+import { usePeriodoCajas, SelectorPeriodoCajas, PeriodoDeCaja } from '@/components/boveda/AcumuladoPorCaja';
 import { claveCaja } from '@/lib/boveda-pos-sync';
 import { hoyLocal } from '@/lib/fecha-local';
 
@@ -32,6 +32,7 @@ export default function BovedaPage() {
   const { usuario } = useAuth();
   const [bovedas, setBovedas] = useState<Boveda[]>([]);
   const [movimientos, setMovimientos] = useState<MovimientoBoveda[]>([]);
+  const periodoCajas = usePeriodoCajas(bovedas, movimientos);
   // Caja desde la que se está pagando (null = ventana cerrada, '' = sin escoger)
   const [pagarDesde, setPagarDesde] = useState<string | null>(null);
   const [cuadrando, setCuadrando] = useState(false);
@@ -433,8 +434,6 @@ export default function BovedaPage() {
           </CardContent>
         </Card>
 
-        <AcumuladoPorCaja bovedas={bovedas} movimientos={movimientos} formatCurrency={formatCurrency} />
-
         <CapitalFuncionar modo="plata" bovedas={bovedas} formatCurrency={formatCurrency} onCambio={loadData} usuario={usuario?.nombre || 'Administrador'} />
 
         {/* TABS DE BÓVEDAS Y PROVISIONES */}
@@ -449,6 +448,7 @@ export default function BovedaPage() {
                   <Pencil className="w-3 h-3" /> Toca ✏️ para actualizar el saldo físico real
                 </span>
               </div>
+              <SelectorPeriodoCajas e={periodoCajas} movimientos={movimientos} formatCurrency={formatCurrency} />
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {bovedas.map(boveda => {
                   const editandoEste = editandoSaldo[boveda.id] !== undefined;
@@ -509,6 +509,8 @@ export default function BovedaPage() {
                             ><Trash2 className="w-3.5 h-3.5" /></button>
                           </div>
                         </div>
+
+                        {!editandoEste && <PeriodoDeCaja e={periodoCajas} id={boveda.id} formatCurrency={formatCurrency} />}
 
                         {/* Saldo (editable inline) */}
                         {editandoEste ? (
