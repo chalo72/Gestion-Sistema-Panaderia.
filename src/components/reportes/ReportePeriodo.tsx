@@ -3,12 +3,13 @@ import { toast } from 'sonner';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardContent } from '@/components/ui/card';
 import { db } from '@/lib/database';
+import { generateUUID } from '@/lib/safe-utils';
 import { conSalidas, ventasReales } from '@/lib/utilidad';
 import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { getBovedas } from '@/lib/boveda-store';
 import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { hoyLocal } from '@/lib/fecha-local';
-import { detalleDe, inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
+import { detalleDe, gastoDeFactura, inicioDe, pagadoPorCaja, porVerificar, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
 
 const PERIODOS: [Periodo, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['tres', '3 semanas'], ['mes', 'Mes']];
 const corta = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
@@ -19,6 +20,7 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     const [hasta, setHasta] = useState(hoyLocal);
     const [datos, setDatos] = useState<{ ventas: Map<number, number>; pagos: ReturnType<typeof salidas>; nombres: Map<string, string> } | null>(null);
     const [abierto, setAbierto] = useState('');
+    const [guardando, setGuardando] = useState(false);
 
     const cargar = useCallback(() => {
         Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllSesionesCaja(), db.getAllVentas(), db.getAllProveedores()])
@@ -39,8 +41,11 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
 
     if (!datos) return null;
     const desde = inicioDe(periodo, hasta);
-    const r = reportePeriodo(datos.ventas, datos.pagos, desde, hasta);
-    const va = ritmo(datos.ventas, datos.pagos, hoy);
+    // Lo pagado es lo que está en Gastos; la mercancía sin gasto va aparte, por verificar.
+    const enGastos = datos.pagos.filter((p) => !p.soloFactura);
+    const dudosas = porVerificar(datos.pagos, desde, hasta);
+    const r = reportePeriodo(datos.ventas, enGastos, desde, hasta);
+    const va = ritmo(datos.ventas, enGastos, hoy);
     // Hoy todavía no se ha cerrado: no cuenta como faltante.
     const faltan = r.faltan.filter((f) => f < hoy);
     const sinNomina = (periodo === 'quincena' || periodo === 'mes') && !r.grupos.find((g) => g.grupo === 'Nómina')?.total;
@@ -48,9 +53,34 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     // Se paga de lo acumulado en cada caja, no solo de lo vendido en el periodo.
     const bovedas = getBovedas();
     const nombreCaja = (id: string) => bovedas.find((b) => b.id === id)?.nombre || 'Otros pagos (sin caja de la Bóveda)';
-    const porCaja = pagadoPorCaja(datos.pagos, desde, hasta);
+    const porCaja = pagadoPorCaja(enGastos, desde, hasta);
     const conPlata = bovedas.filter((b) => b.saldo).sort((a, b) => b.saldo - a.saldo);
     const acumulado = conPlata.reduce((s, b) => s + b.saldo, 0);
+
+    const verificar = async (p: (typeof dudosas)[number], pagada: boolean) => {
+        if (guardando) return;
+        const nombre = datos.nombres.get(p.proveedorId) || p.detalle;
+        if (!window.confirm(pagada
+            ? `¿Confirmas que PAGASTE ${formatCurrency(p.monto)} a ${nombre} el ${corta(p.fecha)}? Se anota en Gastos. No descuenta ninguna caja.`
+            : `¿Confirmas que DEBES ${formatCurrency(p.monto)} a ${nombre}? Queda en Gastos como pendiente.`)) return;
+        setGuardando(true);
+        try {
+            const [gastos, recepciones] = await Promise.all([db.getAllGastos(), db.getAllRecepciones()]);
+            // Puede que ya se haya anotado mientras esta pantalla estaba abierta.
+            const sigue = salidas(gastos as never, recepciones as never).some((x) => x.soloFactura && x.id === p.id);
+            const rec = (recepciones as { id: string; numeroFactura?: string }[]).find((x) => x.id === p.id);
+            if (!sigue || !rec) { toast.info('Esa factura ya estaba resuelta.'); return; }
+            await db.addGasto(gastoDeFactura(p, rec.numeroFactura, pagada, generateUUID()));
+            if (!pagada) await db.updateRecepcion({ ...rec, metodoPago: 'credito' });
+            toast.success(pagada ? 'Anotada en Gastos como pagada.' : 'Anotada en Gastos como deuda.');
+        } catch {
+            toast.error('No se pudo guardar. Vuelve a intentarlo.');
+        } finally {
+            setGuardando(false);
+            cargar();
+            window.dispatchEvent(new CustomEvent('nexus-realtime-change', { detail: { table: 'gastos' } }));
+        }
+    };
 
     return (
         <Card className="rounded-3xl" data-reporte-periodo>
@@ -83,13 +113,12 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
                             </button>
                             {abierto === g.grupo && (
                                 <ul className="ml-3 mb-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-2 text-xs font-bold" data-detalle-pagado>
-                                    {detalleDe(datos.pagos, g.grupo, desde, hasta).map((p) => (
+                                    {detalleDe(enGastos, g.grupo, desde, hasta).map((p) => (
                                         <li key={p.id}>
                                             <p className="flex justify-between gap-2 text-sm">
                                                 <span>{corta(p.fecha)} · {datos.nombres.get(p.proveedorId) || p.detalle || 'Sin nombre'}</span><span>{formatCurrency(p.monto)}</span>
                                             </p>
                                             {datos.nombres.has(p.proveedorId) && p.detalle && <p className="font-medium break-words">{p.detalle}</p>}
-                                            {p.soloFactura && <p className="text-amber-700 dark:text-amber-400">Viene de «Entrada de Mercancía»: no tiene gasto anotado ni salió de ninguna caja.</p>}
                                             {p.repetido && <p className="text-red-700 dark:text-red-400">Ojo: hay otro igual cerca. Puede estar dos veces.</p>}
                                         </li>
                                     ))}
@@ -102,6 +131,30 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
                         <span>{r.queda < 0 ? 'Salió de lo acumulado' : 'Quedó de lo vendido'}</span><span>{formatCurrency(Math.abs(r.queda))}</span>
                     </p>
                 </div>
+
+                {dudosas.length > 0 && (
+                    <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950 p-3 space-y-3" data-por-verificar>
+                        <div>
+                            <p className="text-sm font-black">Por verificar: {formatCurrency(dudosas.reduce((s, p) => s + p.monto, 0))}</p>
+                            <p className="text-xs font-bold">Llegó mercancía que no está en Gastos. No se cuenta como pagada hasta que lo digas.</p>
+                        </div>
+                        {dudosas.map((p) => (
+                            <div key={p.id} className="rounded-xl bg-white dark:bg-slate-900 p-3 text-sm font-bold space-y-2">
+                                <p className="flex justify-between gap-2">
+                                    <span>{corta(p.fecha)} · {datos.nombres.get(p.proveedorId) || 'Sin proveedor'}</span><span className="tabular-nums">{formatCurrency(p.monto)}</span>
+                                </p>
+                                <p className="text-xs font-medium">{p.detalle}</p>
+                                {p.gastoCercano && <p className="text-xs text-red-700 dark:text-red-400">Ojo: a este proveedor ya hay un gasto de {formatCurrency(p.gastoCercano.monto)} por esos días. Si es la misma compra, no la marques otra vez.</p>}
+                                <div className="flex gap-2">
+                                    <button type="button" disabled={guardando} onClick={() => verificar(p, true)}
+                                        className="h-11 flex-1 rounded-xl bg-emerald-700 text-white font-black disabled:opacity-50">Sí, la pagué</button>
+                                    <button type="button" disabled={guardando} onClick={() => verificar(p, false)}
+                                        className="h-11 flex-1 rounded-xl border-2 border-slate-400 dark:border-slate-600 font-black disabled:opacity-50">La debo</button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 {porCaja.length > 0 && (
                     <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3 text-sm font-bold tabular-nums">
