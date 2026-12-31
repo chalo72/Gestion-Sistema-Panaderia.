@@ -10,6 +10,7 @@ const CATEGORIAS_VALIDAS: GastoCategoria[] = [
   'Servicios',
   'Arriendo',
   'Materia Prima',
+  'Productos',
   'Nómina',
   'Mantenimiento',
   'Familia',

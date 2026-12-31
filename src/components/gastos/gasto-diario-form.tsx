@@ -46,6 +46,12 @@ const parseMontoFlexible = (raw: string): number => {
     return parseFloat(t);
 };
 
+/** Dinero: en Colombia «185.000» son ciento ochenta y cinco mil, no 185. */
+const parseDinero = (raw: string): number => {
+    const t = (raw || '').trim().replace(/[\s$]/g, '');
+    return parseMontoFlexible(/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
+};
+
 const facturaItemDesdeGasto = (
     item: NonNullable<Gasto['facturaItems']>[number] & {
         precioUnitario?: number;
@@ -123,6 +129,7 @@ interface GastoDiarioFormProps {
 
 const CATS: GastoCategoria[] = [
     'Materia Prima',
+    'Productos',
     'Servicios',
     'Nómina',
     'Arriendo',
@@ -414,8 +421,17 @@ export function GastoDiarioForm({
         }
     }, [productoId, proveedorId, precios, productos, noEnLista]);
 
+    // Registro rápido: solo el total de la factura; los productos se ponen después.
+    const [rapido, setRapidoRaw] = useState(() => localStorage.getItem('dp_gasto_rapido') !== 'no');
+    const setRapido = (v: boolean) => { setRapidoRaw(v); localStorage.setItem('dp_gasto_rapido', v ? 'si' : 'no'); };
+    const [valorRapido, setValorRapido] = useState('');
+    const [cantRapida, setCantRapida] = useState('');
+    const valorRapidoNum = parseDinero(valorRapido);
+    const cantRapidaNum = parseMontoFlexible(cantRapida);
+    // Con productos ya añadidos a la factura, manda la lista.
+    const enRapido = rapido && facturaItems.length === 0;
     const cantNum = parseMontoFlexible(cantidad);
-    const unitNum = parseMontoFlexible(precioUnitario);
+    const unitNum = parseDinero(precioUnitario);
     
     const sobrecostoWarning = useMemo(() => {
         if (!productoId || !precioUnitario || noEnLista) return null;
@@ -485,11 +501,15 @@ export function GastoDiarioForm({
     }, [insumos.length, noEnLista, productoId]);
 
     const listo =
-        (facturaItems.length > 0 ||
-            (totalCalculado > 0 && (noEnLista ? productoLibre.trim().length > 0 : !!productoId))) &&
+        (enRapido
+            ? valorRapidoNum > 0
+            : facturaItems.length > 0 ||
+              (totalCalculado > 0 && (noEnLista ? productoLibre.trim().length > 0 : !!productoId))) &&
         (origenTipo === 'tesoreria' ? !!bovedaId : !!cajaId);
 
-    const montoAGuardar = facturaItems.length > 0 ? totalLista : totalCalculado;
+    const montoAGuardar = enRapido
+        ? (valorRapidoNum > 0 ? valorRapidoNum : 0)
+        : facturaItems.length > 0 ? totalLista : totalCalculado;
 
     const refDia = fechaGasto || hoyStr || fechaLocalHoy();
     const refDate = parseFechaLocal(refDia);
@@ -699,6 +719,8 @@ export function GastoDiarioForm({
     const resetForm = () => {
         setCantidad('1');
         setPrecioUnitario('');
+        setValorRapido('');
+        setCantRapida('');
         setNota('');
         setProductoId('');
         setProductoLibre('');
@@ -744,6 +766,15 @@ export function GastoDiarioForm({
             setFacturaItems([]);
             setTotalFacturaOverride('');
         }
+        setValorRapido(g.monto ? String(g.monto) : '');
+        setCantRapida(g.cantidad ? String(g.cantidad) : '');
+        if (/\(por detallar\)/.test(g.descripcion || '')) {
+            setRapidoRaw(false);
+            setTotalFacturaOverride(String(g.monto));
+            setPrecioUnitario('');
+            setCantidad('1');
+            setNota('');
+        }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -756,9 +787,9 @@ export function GastoDiarioForm({
             const overrideNum = parseFloat(totalFacturaOverride);
             const montoFinal = hasCart 
                 ? (!isNaN(overrideNum) && totalFacturaOverride.trim() !== '' ? overrideNum : totalLista) 
-                : totalCalculado;
+                : enRapido ? valorRapidoNum : totalCalculado;
 
-            if (montoFinal <= 0) {
+            if (!(montoFinal > 0)) {
                 toast.error('El total del gasto debe ser mayor a 0. Añade ítems a la factura o escribe precio.');
                 return;
             }
@@ -771,6 +802,10 @@ export function GastoDiarioForm({
                 } else {
                     descripcionGasto = itemResumen;
                 }
+            } else if (enRapido) {
+                const quien = proveedores.find((p) => p.id === proveedorId)?.nombre || categoria;
+                const cuantos = cantRapidaNum > 0 ? ` · ${cantRapidaNum} productos` : '';
+                descripcionGasto = `${descripcionGasto || `Factura ${quien}`}${cuantos} (por detallar)`;
             } else {
                 if (!descripcionGasto) {
                     if (noEnLista) {
@@ -804,10 +839,10 @@ export function GastoDiarioForm({
                 cajaId: origenTipo === 'pos' ? cajaId || undefined : undefined,
                 bovedaId: origenTipo === 'tesoreria' ? bovedaId || undefined : undefined,
                 proveedorId: proveedorId || undefined,
-                productoId: hasCart ? undefined : (noEnLista ? undefined : productoId),
-                productoLibre: hasCart ? undefined : (noEnLista ? productoLibre.trim() : undefined),
-                cantidad: hasCart ? undefined : cantNum,
-                precioUnitario: hasCart ? undefined : unitNum,
+                productoId: hasCart || enRapido ? undefined : (noEnLista ? undefined : productoId),
+                productoLibre: hasCart || enRapido ? undefined : (noEnLista ? productoLibre.trim() : undefined),
+                cantidad: hasCart ? undefined : enRapido ? (cantRapidaNum > 0 ? cantRapidaNum : undefined) : cantNum,
+                precioUnitario: hasCart || enRapido ? undefined : unitNum,
                 fecha: fechaGasto || fechaLocalHoy(),
                 esIngreso: false,
                 facturaItems: hasCart
@@ -816,7 +851,7 @@ export function GastoDiarioForm({
                           subtotal: it.precioUnitario,
                       }))
                     : undefined,
-                esFactura: hasCart ? true : esFactura,
+                esFactura: hasCart || enRapido ? true : esFactura,
             };
 
             if (editandoGastoIdCompleto && onUpdateGasto) {
@@ -890,7 +925,7 @@ export function GastoDiarioForm({
                                 : 'bg-white/90 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border-rose-200/70 dark:border-rose-800/50'
                         )}
                     >
-                        Caja POS
+                        Cajón del mostrador
                     </button>
                     <button
                         type="button"
@@ -902,13 +937,13 @@ export function GastoDiarioForm({
                                 : 'bg-white/90 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 border-rose-200/70 dark:border-rose-800/50'
                         )}
                     >
-                        Tesorería / Bóveda
+                        Bóveda (plata guardada)
                     </button>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
                     {origenTipo === 'pos'
-                        ? 'Cajas del arqueo (Principal, Helados…). Se descuenta y queda alineado con Ventas del día / Bóveda.'
-                        : 'Cuentas fuertes o banco del módulo Bóveda (no es el cajón del mostrador).'}
+                        ? 'La plata del cajón del turno (Principal, Helados…). Se descuenta también de esa caja en la Bóveda.'
+                        : 'La plata que ya está guardada (caja fuerte, banco). No toca el cajón del mostrador.'}
                 </p>
             </div>
 
@@ -927,7 +962,7 @@ export function GastoDiarioForm({
 
                 {origenTipo === 'pos' ? (
                     <label className="inline-flex flex-col gap-1.5 min-w-[12rem] flex-1 max-w-md">
-                        <span className={fieldLabelCls}>Caja POS</span>
+                        <span className={fieldLabelCls}>¿Cuál cajón?</span>
                         <select
                             className={cn(selectCls, 'w-full')}
                             value={cajaId}
@@ -950,7 +985,7 @@ export function GastoDiarioForm({
                     </label>
                 ) : (
                     <label className="inline-flex flex-col gap-1.5 min-w-[12rem] flex-1 max-w-md">
-                        <span className={fieldLabelCls}>Cuenta de Tesorería</span>
+                        <span className={fieldLabelCls}>¿Cuál caja de la Bóveda?</span>
                         <select
                             className={cn(selectCls, 'w-full')}
                             value={bovedaId}
@@ -1054,8 +1089,36 @@ export function GastoDiarioForm({
                 )}
             </div>
 
+            {facturaItems.length === 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {([[true, 'Por total de factura'], [false, 'Por producto']] as const).map(([v, nombre]) => (
+                        <button key={nombre} type="button" aria-pressed={rapido === v} onClick={() => setRapido(v)}
+                            className={cn('h-11 px-4 rounded-2xl text-sm font-black border-2',
+                                rapido === v ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700')}>
+                            {nombre}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {enRapido && (
+                <div className="flex flex-wrap gap-4 p-3 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/40" data-gasto-rapido>
+                    <label className="flex-1 min-w-[10rem] space-y-1.5">
+                        <span className={fieldLabelCls}>Valor de la factura</span>
+                        <input type="text" inputMode="decimal" placeholder="Ej. 185000" value={valorRapido}
+                            onChange={(e) => setValorRapido(e.target.value)} className={cn(inputCls, 'w-full font-black')} />
+                    </label>
+                    <label className="flex-1 min-w-[8rem] space-y-1.5">
+                        <span className={fieldLabelCls}>Cuántos productos (opcional)</span>
+                        <input type="text" inputMode="numeric" placeholder="Ej. 12" value={cantRapida}
+                            onChange={(e) => setCantRapida(e.target.value)} className={cn(inputCls, 'w-full font-black')} />
+                    </label>
+                    <p className="w-full text-xs font-bold text-slate-700 dark:text-slate-300">Queda marcada «por detallar». Después la abres con editar y le pones los productos.</p>
+                </div>
+            )}
+
             {/* Fila 3: insumo */}
-            <div className="space-y-1.5 min-w-0">
+            <div className={cn('space-y-1.5 min-w-0', enRapido && 'hidden')}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={fieldLabelCls}>¿Qué se compró?</span>
                     <label className="flex items-center gap-2 h-9 px-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
@@ -1125,7 +1188,7 @@ export function GastoDiarioForm({
             </div>
 
             {/* Fila 4: cantidad · precio · total (bloque premium) */}
-            <div className="flex flex-wrap items-stretch gap-3 p-3 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/40">
+            <div className={cn('flex flex-wrap items-stretch gap-3 p-3 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/40', enRapido && 'hidden')}>
                 <div className="flex flex-wrap gap-4 w-full">
                     <div className="flex-1 min-w-[6rem] space-y-1.5">
                         <span className={fieldLabelCls}>Cantidad</span>
@@ -1319,7 +1382,7 @@ export function GastoDiarioForm({
                         </div>
                     ) : (
                         <span className="text-2xl font-black text-rose-600 dark:text-rose-500 tabular-nums tracking-tight">
-                            $ {formatCurrency(totalCalculado)}
+                            {formatCurrency(montoAGuardar)}
                         </span>
                     )}
                     {facturaItems.length === 0 && totalCalculado > 0 && (

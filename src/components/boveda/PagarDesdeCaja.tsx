@@ -12,7 +12,7 @@ import { hoyLocal } from '@/lib/fecha-local';
 import type { Gasto, GastoCategoria } from '@/types';
 
 // Nómina no está: se paga en el módulo Nómina, que ya la descuenta y la anota.
-const CATEGORIAS: GastoCategoria[] = ['Materia Prima', 'Servicios', 'Arriendo', 'Mantenimiento', 'Familia', 'Otros'];
+const CATEGORIAS: GastoCategoria[] = ['Materia Prima', 'Productos', 'Servicios', 'Arriendo', 'Mantenimiento', 'Familia', 'Otros'];
 const CASILLA =
     'w-full h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-sm font-bold text-foreground';
 

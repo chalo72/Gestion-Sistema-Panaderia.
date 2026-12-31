@@ -28,6 +28,7 @@ const CATEGORIAS_GASTOS = [
     { value: 'Mantenimiento', label: 'Mantenim.',     icon: Settings,  color: 'cyan'   },
     { value: 'Familia',       label: 'Familia',       icon: Users,     color: 'amber'  },
     { value: 'Otros',         label: 'Otros',         icon: Plus,      color: 'slate'  },
+    { value: 'Productos',     label: 'Productos',     icon: Briefcase, color: 'indigo' },
 ];
 
 const CAT_COLOR_MAP: Record<string, string> = {

@@ -430,7 +430,7 @@ export function calcularAnalisisOperativo(params: {
   );
 
   const insumosTotal = gastos
-    .filter((g) => g.categoria === 'Materia Prima' || !!g.proveedorId)
+    .filter((g) => g.categoria === 'Materia Prima' || g.categoria === 'Productos' || !!g.proveedorId)
     .reduce((s, g) => s + (Number(g.monto) || 0), 0);
   const insumosMensualApprox =
     diasCubiertos >= 7 ? Math.round((insumosTotal / diasCubiertos) * 30) : Math.round(insumosTotal);

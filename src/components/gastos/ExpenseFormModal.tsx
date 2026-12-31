@@ -36,7 +36,7 @@ const METODOS = [
 ];
 
 // ── Categorías ────────────────────────────────────────────────────────────────
-const CATS_GASTO = ['Materia Prima', 'Servicios', 'Arriendo', 'Nómina', 'Mantenimiento', 'Familia', 'Otros'];
+const CATS_GASTO = ['Materia Prima', 'Productos', 'Servicios', 'Arriendo', 'Nómina', 'Mantenimiento', 'Familia', 'Otros'];
 const CATS_INGRESO = ['Venta', 'Anticipo', 'Préstamo recibido', 'Aporte socio', 'Otro ingreso'];
 
 interface ExpenseFormModalProps {
