@@ -58,6 +58,9 @@ export function SelectorPeriodoCajas({ e, movimientos, formatCurrency }: {
                     className="h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-sm font-bold text-slate-900 dark:text-white" />
             </div>
             <p className="text-sm font-bold">Del {corta(e.desde)} al {corta(e.hasta)}, por el día en que se anotó en la app.</p>
+            {falta != null && (
+                <p className="text-sm font-bold">«Falta por pagar» no cambia con estos botones: es lo vencido y lo de los próximos {DIAS_ADELANTE} días, sin nómina, con valores aproximados en algunos.</p>
+            )}
             <p className="text-sm font-black tabular-nums">
                 Todas: entró {formatCurrency(total.reduce((s, f) => s + f.entro, 0))} · salió {formatCurrency(total.reduce((s, f) => s + f.salio, 0))}
                 {falta != null && ` · falta por pagar ${formatCurrency(falta)}`}
