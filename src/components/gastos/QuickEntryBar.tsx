@@ -3,7 +3,7 @@ import { TrendingDown, TrendingUp, ChevronDown, Check, Loader2 } from 'lucide-re
 import { cn } from '@/lib/utils';
 import type { GastoCategoria, MetodoPago } from '@/types';
 
-const CATS_RAPIDAS = ['Materia Prima', 'Servicios', 'Nómina', 'Arriendo', 'Mantenimiento', 'Otros'];
+const CATS_RAPIDAS = ['Materia Prima', 'Productos', 'Servicios', 'Nómina', 'Arriendo', 'Mantenimiento', 'Otros'];
 
 interface QuickEntryBarProps {
     onSave: (data: {

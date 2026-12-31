@@ -415,7 +415,7 @@ export function GastoDiarioForm({
         const precio = delProv?.precioCosto ?? cualquiera?.precioCosto ?? prod?.precioCompra ?? prod?.costoBase;
         
         if (precio != null && Number(precio) > 0) {
-            setPrecioUnitario(String(precio));
+            setPrecioUnitario(String(Math.round(Number(precio) * 100) / 100));
         } else {
             setPrecioUnitario('');
         }
@@ -509,7 +509,7 @@ export function GastoDiarioForm({
 
     const montoAGuardar = enRapido
         ? (valorRapidoNum > 0 ? valorRapidoNum : 0)
-        : facturaItems.length > 0 ? totalLista : totalCalculado;
+        : facturaItems.length > 0 ? (parseDinero(totalFacturaOverride) > 0 ? parseDinero(totalFacturaOverride) : totalLista) : totalCalculado;
 
     const refDia = fechaGasto || hoyStr || fechaLocalHoy();
     const refDate = parseFechaLocal(refDia);
@@ -721,6 +721,7 @@ export function GastoDiarioForm({
         setPrecioUnitario('');
         setValorRapido('');
         setCantRapida('');
+        setRapidoRaw(localStorage.getItem('dp_gasto_rapido') !== 'no');
         setNota('');
         setProductoId('');
         setProductoLibre('');
@@ -768,12 +769,14 @@ export function GastoDiarioForm({
         }
         setValorRapido(g.monto ? String(g.monto) : '');
         setCantRapida(g.cantidad ? String(g.cantidad) : '');
-        if (/\(por detallar\)/.test(g.descripcion || '')) {
-            setRapidoRaw(false);
+        const porDetallar = /\(por detallar\)/.test(g.descripcion || '');
+        setRapidoRaw(!porDetallar && !g.productoId && !g.productoLibre);
+        if (porDetallar) {
             setTotalFacturaOverride(String(g.monto));
             setPrecioUnitario('');
             setCantidad('1');
-            setNota('');
+            // Se conserva la nota que se escribió al anotar solo el total.
+            setNota((g.descripcion || '').replace(/^Factura .*?(?= · |\(por)| · \d+ productos| ?\(por detallar\)/g, '').trim());
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -784,7 +787,7 @@ export function GastoDiarioForm({
         try {
             const hasCart = facturaItems.length > 0;
             const singleItemTotal = totalCalculado;
-            const overrideNum = parseFloat(totalFacturaOverride);
+            const overrideNum = parseDinero(totalFacturaOverride);
             const montoFinal = hasCart 
                 ? (!isNaN(overrideNum) && totalFacturaOverride.trim() !== '' ? overrideNum : totalLista) 
                 : enRapido ? valorRapidoNum : totalCalculado;
@@ -802,7 +805,7 @@ export function GastoDiarioForm({
                 } else {
                     descripcionGasto = itemResumen;
                 }
-            } else if (enRapido) {
+            } else if (enRapido && !(editandoGastoIdCompleto && descripcionGasto)) {
                 const quien = proveedores.find((p) => p.id === proveedorId)?.nombre || categoria;
                 const cuantos = cantRapidaNum > 0 ? ` · ${cantRapidaNum} productos` : '';
                 descripcionGasto = `${descripcionGasto || `Factura ${quien}`}${cuantos} (por detallar)`;
@@ -851,7 +854,7 @@ export function GastoDiarioForm({
                           subtotal: it.precioUnitario,
                       }))
                     : undefined,
-                esFactura: hasCart || enRapido ? true : esFactura,
+                esFactura: hasCart || (enRapido && !editandoGastoIdCompleto) ? true : esFactura,
             };
 
             if (editandoGastoIdCompleto && onUpdateGasto) {
@@ -1366,7 +1369,8 @@ export function GastoDiarioForm({
                             <div className="flex items-center gap-1">
                                 <span className="text-xl font-black text-rose-600 dark:text-rose-500">$</span>
                                 <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     placeholder={String(totalLista)}
                                     value={totalFacturaOverride}
                                     onChange={(e) => setTotalFacturaOverride(e.target.value)}
@@ -1374,7 +1378,7 @@ export function GastoDiarioForm({
                                     title="Modifica este valor si el total de la factura física es diferente"
                                 />
                             </div>
-                            {totalFacturaOverride !== '' && parseFloat(totalFacturaOverride) !== totalLista && (
+                            {totalFacturaOverride !== '' && parseDinero(totalFacturaOverride) !== totalLista && (
                                 <span className="text-[9px] font-bold text-slate-400">
                                     Suma de ítems: ${formatCurrency(totalLista)}
                                 </span>
