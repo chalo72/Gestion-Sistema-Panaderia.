@@ -120,7 +120,11 @@ export function resumenCajasDelDia(
     const piezas: { turno: string; cajas: CajaDia[] }[] = [];
     for (const [turno, lista] of grupos) {
         const bandas = new Set(lista.map(c => bandaHoraria(c.abre)));
-        if (bandas.size > 1) {
+        // Desde diciembre manda el turno guardado (así una corrección a mano sí se ve);
+        // solo se adivina por la hora cuando la caja no tiene turno.
+        if (fecha >= '2026-12-01' && turno !== 'Sin turno') {
+            piezas.push({ turno, cajas: lista });
+        } else if (bandas.size > 1) {
             for (const b of ORDEN_TURNO) {
                 const delBloque = lista.filter(c => bandaHoraria(c.abre) === b);
                 if (delBloque.length) piezas.push({ turno: b, cajas: delBloque });

@@ -57,3 +57,11 @@ describe('historial de cajas por día', () => {
         expect(dia.turnos[1].cajas[0].cierre).toBe(576000);
     });
 });
+
+describe('turno corregido a mano', () => {
+    it('desde diciembre manda el turno guardado aunque se haya abierto en la tarde', () => {
+        const caja = { id: 'm', cajaNombre: 'Caja Principal', turno: 'Mañana', fechaApertura: '2026-12-30T14:11:00', estado: 'abierta' };
+        expect(resumenCajasDelDia([caja], [], '2026-12-30').turnos.map(t => t.turno)).toEqual(['Mañana']);
+    });
+});
+

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/lib/database';
+import { conTurno } from '@/lib/cambiar-turno';
 import { hoyLocalYMD, ymdLocalDeISO } from '@/lib/fecha-local';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1087,6 +1088,29 @@ export function ControlCaja({
         });
     };
 
+    // Solo cambia la etiqueta del turno; no abre, cierra ni mueve plata.
+    const handleCambiarTurno = async (lista: CajaSesion[], turno: 'Mañana' | 'Tarde') => {
+        if (!esAdmin) return;
+        const nombres = lista.map(s => getNombreCaja(s)).join(', ');
+        if (!window.confirm(`¿Pasar al turno ${turno}: ${nombres}?`)) return;
+        try {
+            // Se parte de lo más nuevo (este equipo y la nube), no de lo que muestra la pantalla,
+            // para no devolver a «abierta» una caja que ya cerraron en otro aparato.
+            const { supabaseDB } = await import('@/lib/supabase-sync-bridge');
+            const nube: any[] = await Promise.race([
+                supabaseDB.getAllSesionesCaja().catch(() => []),
+                new Promise<any[]>(ok => setTimeout(() => ok([]), 4000)),
+            ]);
+            const nuevas = conTurno(lista, await db.getAllSesionesCaja() as any[], nube, turno);
+            for (const nueva of nuevas) await db.updateSesionCaja(nueva as any);
+            setSesionesLocales(prev => prev.map(x => nuevas.find(n => n.id === x.id) || x));
+            window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
+            toast.success(`Turno cambiado a ${turno}`);
+        } catch {
+            toast.error('No se pudo cambiar el turno');
+        }
+    };
+
     const handleGuardarEdicionCuadre = async () => {
         if (!cuadreModal.sesion) return;
         if (!esAdmin) {
@@ -1756,7 +1780,8 @@ export function ControlCaja({
                         {showHistorialMovil && (
                             <div className="space-y-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                                 <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                                 <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                                     {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                                 </button>
@@ -1874,7 +1899,8 @@ export function ControlCaja({
                         {showHistorialMovil && (
                             <div className="space-y-2 px-3 text-left">
                                 <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                                 <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                                     {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                                 </button>
@@ -2779,7 +2805,8 @@ export function ControlCaja({
                 <TabsContent value="historial" className="mt-4">
                     <div className="space-y-4">
                         <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                            onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                            onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                         <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                             {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                         </button>

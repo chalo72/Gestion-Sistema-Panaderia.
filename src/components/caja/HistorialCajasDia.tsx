@@ -18,6 +18,7 @@ interface Props {
     responsable?: (s: any) => string;
     onVer?: (sesion: any) => void;
     onEditar?: (sesion: any) => void;
+    onCambiarTurno?: (sesiones: any[], turno: 'Mañana' | 'Tarde') => void;
 }
 
 const $ = (n: number | null | undefined) => (n == null ? '—' : `$${Math.round(n).toLocaleString('es-CO')}`);
@@ -41,7 +42,7 @@ function diasDelMesHasta(fecha: string, hoy: string): string[] {
     return out;
 }
 
-export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEditar }: Props) {
+export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEditar, onCambiarTurno }: Props) {
     const [fecha, setFecha] = useState<string>(() => fechaLocal(new Date()));
     const hoy = fechaLocal(new Date());
     const bov = useMemo(() => { try { return getMovimientosBoveda(); } catch { return []; } }, [sesiones, fecha]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -198,9 +199,30 @@ export function HistorialCajasDia({ sesiones, nombre, responsable, onVer, onEdit
                                 <div className="hidden md:grid grid-cols-[1.4fr_1fr_0.8fr_0.9fr_0.9fr_1fr_1.6fr_150px] gap-2 px-4 py-2 text-[11px] font-black uppercase text-slate-700 border-b border-slate-200 bg-white">
                                     <span>Caja</span><span>Horario</span><span>Duración</span><span className="text-right">Base</span><span className="text-right">Cierre</span><span className="text-right">Entregado</span><span>Estado</span><span />
                                 </div>
-                                <div className="divide-y divide-slate-200">
-                                    {t.cajas.map(c => <FilaCaja key={c.id} c={c} fondo={est.fila} onVer={onVer} onEditar={onEditar} />)}
-                                </div>
+                                {[
+                                    { nombre: 'Cerradas', cajas: t.cajas.filter(c => c.estado === 'cerrada') },
+                                    { nombre: 'Todavía abiertas', cajas: t.cajas.filter(c => c.estado === 'abierta') },
+                                ].filter(g => g.cajas.length).map(g => {
+                                    const destino = t.turno === 'Mañana' ? 'Tarde' as const : 'Mañana' as const;
+                                    return (
+                                        <div key={g.nombre} data-grupo={g.nombre}>
+                                            <div className={cn('px-4 py-2 flex flex-wrap items-center gap-3 border-y-2 text-sm font-black',
+                                                g.nombre === 'Cerradas' ? 'bg-slate-200 border-slate-300 text-slate-950' : 'bg-emerald-200 border-emerald-400 text-emerald-950')}>
+                                                <span className="uppercase">{g.nombre} ({g.cajas.length})</span>
+                                                {g.nombre === 'Cerradas' && <span>Cierre {$(g.cajas.reduce((s, c) => s + (c.cierre || 0), 0))}</span>}
+                                                {onCambiarTurno && (
+                                                    <Button size="sm" variant="outline" className="h-10 rounded-xl bg-white text-xs font-black text-slate-950"
+                                                        onClick={() => onCambiarTurno(g.cajas.map(c => c.sesion), destino)}>
+                                                        Pasar {g.cajas.length === 1 ? 'esta' : `estas ${g.cajas.length}`} a {destino}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            <div className="divide-y divide-slate-200">
+                                                {g.cajas.map(c => <FilaCaja key={c.id} c={c} fondo={est.fila} onVer={onVer} onEditar={onEditar} />)}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                                 </>)}
                             </div>
                         );
