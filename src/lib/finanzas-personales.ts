@@ -681,7 +681,7 @@ export function calcularPanoramaSupervivencia(params: {
   const pagadoNomina = sumCat(['Nómina']);
   const pagadoServicios = sumCat(['Servicios', 'Arriendo']);
   const pagadoProveedores = gastosP
-    .filter(g => g.categoria === 'Materia Prima' || !!g.proveedorId)
+    .filter(g => g.categoria === 'Materia Prima' || g.categoria === 'Productos' || !!g.proveedorId)
     .reduce((s, g) => s + (Number(g.monto) || 0), 0);
   const pagadoFamilia = sumCat(['Familia']);
 

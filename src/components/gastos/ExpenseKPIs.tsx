@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 const CATEGORIAS_CONFIG = [
     { key: 'Materia Prima', label: 'Materia Prima', color: '#6366f1', bg: 'bg-indigo-500/10',   text: 'text-indigo-600 dark:text-indigo-400'  },
+    { key: 'Productos',     label: 'Productos',     color: '#10b981', bg: 'bg-emerald-500/10',  text: 'text-emerald-600 dark:text-emerald-400' },
     { key: 'Servicios',     label: 'Servicios',     color: '#3b82f6', bg: 'bg-blue-500/10',     text: 'text-blue-600 dark:text-blue-400'      },
     { key: 'Arriendo',      label: 'Arriendo',      color: '#f59e0b', bg: 'bg-amber-500/10',    text: 'text-amber-600 dark:text-amber-400'    },
     { key: 'Nómina',        label: 'Nómina',        color: '#8b5cf6', bg: 'bg-violet-500/10',   text: 'text-violet-600 dark:text-violet-400'  },

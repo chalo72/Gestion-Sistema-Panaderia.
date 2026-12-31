@@ -374,7 +374,7 @@ export function calcularAnalisisOperativo(params: {
   const nombreProv = new Map((params.proveedores || []).map((p) => [p.id, p.nombre]));
   const porProv = new Map<string, { total: number; n: number; nombre: string }>();
   for (const g of gastos) {
-    if (!g.proveedorId && g.categoria !== 'Materia Prima') continue;
+    if (!g.proveedorId && g.categoria !== 'Materia Prima' && g.categoria !== 'Productos') continue;
     const id = g.proveedorId || '_sin_proveedor';
     const nombre =
       g.proveedorNombre ||
@@ -430,7 +430,7 @@ export function calcularAnalisisOperativo(params: {
   );
 
   const insumosTotal = gastos
-    .filter((g) => g.categoria === 'Materia Prima' || !!g.proveedorId)
+    .filter((g) => g.categoria === 'Materia Prima' || g.categoria === 'Productos' || !!g.proveedorId)
     .reduce((s, g) => s + (Number(g.monto) || 0), 0);
   const insumosMensualApprox =
     diasCubiertos >= 7 ? Math.round((insumosTotal / diasCubiertos) * 30) : Math.round(insumosTotal);

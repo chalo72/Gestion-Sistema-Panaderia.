@@ -39,7 +39,7 @@ function pagaElFijo(g: GastoMin, c: CompromisoFijo): boolean {
     const suCategoria = categoriaDe(g.categoria);
     // «Agua cristal» comprada a un proveedor no es el recibo del agua.
     if (nombre && new RegExp(`(^|[^a-z0-9])${nombre}($|[^a-z0-9])`).test(plano(g.descripcion || ''))
-        && (suCategoria === cat || (!g.proveedorId && suCategoria !== 'Materia Prima'))) return true;
+        && (suCategoria === cat || (!g.proveedorId && suCategoria !== 'Materia Prima' && suCategoria !== 'Productos'))) return true;
     return Number(g.monto) === Number(c.monto) && suCategoria === cat
         && (cat === 'Arriendo' || cat === 'Servicios' || !g.proveedorId);
 }

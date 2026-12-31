@@ -1108,7 +1108,7 @@ export interface PedidoActivo {
 // GASTOS Y FACTURACIÓN
 // ============================================
 
-export type GastoCategoria = 'Servicios' | 'Arriendo' | 'Materia Prima' | 'Nómina' | 'Mantenimiento' | 'Familia' | 'Otros';
+export type GastoCategoria = 'Servicios' | 'Arriendo' | 'Materia Prima' | 'Productos' | 'Nómina' | 'Mantenimiento' | 'Familia' | 'Otros';
 
 export interface Gasto {
   id: string;

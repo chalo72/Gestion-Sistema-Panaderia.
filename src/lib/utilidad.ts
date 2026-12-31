@@ -112,7 +112,7 @@ export function calcularUtilidad(p: {
     const categoria = (g: GastoMin) => (g.categoria === 'Venta' ? '' : normalizarCategoriaGasto(g.categoria));
     const de = (...c: string[]) => suma(gastos.filter((g) => c.includes(categoria(g))));
     const anotadoOtros = suma(p.pagos.filter((x) => enTramo(dia(x.fecha), 0)))
-        + suma(gastos.filter((g) => !g.proveedorId && ['Materia Prima', 'Mantenimiento', 'Otros'].includes(categoria(g))));
+        + suma(gastos.filter((g) => !g.proveedorId && ['Materia Prima', 'Productos', 'Mantenimiento', 'Otros'].includes(categoria(g))));
     const costos = {
         nomina: Math.max(de('Nómina'), p.debe.nomina),
         // Arriendo, luz o banco se pagan una vez al mes: se mira el mes y se toma la mitad.

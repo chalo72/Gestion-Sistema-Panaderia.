@@ -984,7 +984,7 @@ export function DiagnosticoFinanciero({ data, addMovimientoBoveda, modoLibretaHo
         }));
         const gastosQ1 = gastosMes.filter(g => g.quincena === 1);
         const gastosQ2 = gastosMes.filter(g => g.quincena === 2);
-        const pagadoProveedores = gastosMes.filter(g => g.categoria === 'Materia Prima' || !!g.proveedorId);
+        const pagadoProveedores = gastosMes.filter(g => g.categoria === 'Materia Prima' || g.categoria === 'Productos' || !!g.proveedorId);
 
         const fijosQ1 = fijosDetalle.reduce((s, c) => s + c.q1, 0);
         const fijosQ2 = fijosDetalle.reduce((s, c) => s + c.q2, 0);
@@ -2900,7 +2900,7 @@ Responde en español claro, con viñetas: 1) cómo va SOLO la quincena en curso,
                                         <select value={formCompromiso.categoria}
                                             onChange={e => setFormCompromiso(p => ({ ...p, categoria: e.target.value as GastoCategoria }))}
                                             className="h-9 text-xs rounded-xl border border-input bg-background px-2">
-                                            {(['Arriendo','Servicios','Nómina','Materia Prima','Mantenimiento','Familia','Otros'] as GastoCategoria[]).map(c => (
+                                            {(['Arriendo','Servicios','Nómina','Materia Prima','Productos','Mantenimiento','Familia','Otros'] as GastoCategoria[]).map(c => (
                                                 <option key={c} value={c}>{c}</option>
                                             ))}
                                         </select>

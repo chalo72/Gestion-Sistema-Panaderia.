@@ -64,3 +64,12 @@ describe('utilidad: pagos de Nómina y datos incompletos', () => {
         expect([...m.values()]).toEqual([150000]);
     });
 });
+
+describe('utilidad: categoría Productos', () => {
+    it('resta un gasto de Productos sin proveedor', () => {
+        const otros = (categoria: string) => calcularUtilidad({
+            ...base, ventas: new Map(), gastos: [{ monto: 900000, fecha: fecha(2), estado: 'pagado', categoria }],
+        }).costos.otros;
+        expect(otros('Productos')).toBe(otros('Materia Prima'));
+    });
+});

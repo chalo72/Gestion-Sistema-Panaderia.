@@ -772,14 +772,14 @@ export function useReportesData(props: ReportesProps) {
 
     const promedioInsumos = useMemo(() =>
         Object.entries(promedioGastosMensuales)
-            .filter(([cat]) => ['Materia Prima', 'Insumos'].includes(cat))
+            .filter(([cat]) => ['Materia Prima', 'Productos', 'Insumos'].includes(cat))
             .reduce((s, [, v]) => s + v, 0),
         [promedioGastosMensuales]
     );
 
     const promedioOtrosGastos = useMemo(() =>
         Object.entries(promedioGastosMensuales)
-            .filter(([cat]) => !['Materia Prima', 'Insumos'].includes(cat))
+            .filter(([cat]) => !['Materia Prima', 'Productos', 'Insumos'].includes(cat))
             .reduce((s, [, v]) => s + v, 0),
         [promedioGastosMensuales]
     );
