@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
-import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, detalleDe } from './reporte-periodo';
+import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, detalleDe, gastoDeFactura, porVerificar } from './reporte-periodo';
 import { dia } from './capital-funcionar';
 import { conSalidas, ventasReales } from './utilidad';
 
@@ -59,5 +59,19 @@ describe('detalle de lo pagado', () => {
     it('marca dos pagos iguales al mismo proveedor', () => {
         const d = detalleDe(salidas([gasto, { ...gasto, id: 'g2', fecha: '2026-12-29' }], []), 'Proveedores', '2026-12-30', '2026-12-30');
         expect(d[0].repetido).toBe(true);
+    });
+});
+
+describe('mercancía por verificar', () => {
+    const rec = { id: 'r1', proveedorId: 'p2', totalFactura: 80000, numeroFactura: '7', fechaFactura: '2026-12-30T00:00:00.000Z' };
+
+    it('al anotarla en Gastos deja de estar por verificar y no se cuenta dos veces', () => {
+        const [p] = porVerificar(salidas([], [rec]), '2026-12-30', '2026-12-30');
+        for (const pagada of [true, false]) {
+            const gasto = gastoDeFactura(p, rec.numeroFactura, pagada, 'g9');
+            const despues = salidas([gasto], [pagada ? rec : { ...rec, metodoPago: 'credito' }]);
+            expect(porVerificar(despues, '2026-12-30', '2026-12-30')).toEqual([]);
+            expect(despues.reduce((s, x) => s + x.monto, 0)).toBe(pagada ? 80000 : 0);
+        }
     });
 });

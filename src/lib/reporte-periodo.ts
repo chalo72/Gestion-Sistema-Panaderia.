@@ -84,6 +84,28 @@ export function detalleDe(pagos: Salida[], grupo: Grupo, desde: string, hasta: s
         }));
 }
 
+/** Mercancía recibida sin gasto: no se cuenta como pagada hasta que el dueño diga si la pagó o la debe. */
+export function porVerificar(pagos: Salida[], desde: string, hasta: string) {
+    const a = dia(desde), b = dia(hasta);
+    return pagos.filter((p) => p.soloFactura && p.dia >= a && p.dia <= b)
+        .sort((x, y) => y.monto - x.monto)
+        .map((p) => ({
+            ...p,
+            fecha: texto(p.dia),
+            // Un gasto del mismo proveedor esos días puede ser esta misma compra con otro valor.
+            gastoCercano: pagos.find((o) => !o.soloFactura && !!o.proveedorId && o.proveedorId === p.proveedorId && Math.abs(o.dia - p.dia) <= 3),
+        }));
+}
+
+/** El gasto que se anota al verificar una factura: pagada, o pendiente si se quedó debiendo. */
+export function gastoDeFactura(p: { fecha: string; monto: number; proveedorId: string }, numero: string | undefined, pagada: boolean, id: string) {
+    return {
+        id, descripcion: `Compra Mercancía: Factura #${numero || 'S/N'}`, monto: p.monto, categoria: 'Materia Prima' as const,
+        fecha: `${p.fecha}T12:00:00.000Z`, estado: pagada ? 'pagado' as const : 'pendiente' as const,
+        proveedorId: p.proveedorId, metodoPago: pagada ? 'efectivo' as const : 'credito' as const,
+    };
+}
+
 /** Cuánto de lo pagado en el periodo se cargó a cada caja («» = no quedó anotada la caja). */
 export function pagadoPorCaja(pagos: ReturnType<typeof salidas>, desde: string, hasta: string): [string, number][] {
     const a = dia(desde), b = dia(hasta);
