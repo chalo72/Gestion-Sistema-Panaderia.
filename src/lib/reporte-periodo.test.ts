@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/database', () => ({ db: {} }));
-import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja } from './reporte-periodo';
+import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, detalleDe } from './reporte-periodo';
 import { dia } from './capital-funcionar';
 import { conSalidas, ventasReales } from './utilidad';
 
@@ -44,5 +44,20 @@ describe('reporte por periodo', () => {
         expect(ritmo(new Map([[dia('2026-12-28'), 1000]]), [], '2026-12-29')).toBeNull();
         const siete = new Map(Array.from({ length: 7 }, (_, i) => [dia('2026-12-29') - i, 100] as [number, number]));
         expect(ritmo(siete, [], '2026-12-29')).toMatchObject({ quincena: 1500, mes: 3000 });
+    });
+});
+
+describe('detalle de lo pagado', () => {
+    const gasto = { id: 'g1', proveedorId: 'p1', monto: 50000, fecha: '2026-12-30', estado: 'pagado', categoria: 'Materia Prima', descripcion: 'Pan' };
+    const factura = (totalFactura: number) => ({ id: 'r1', proveedorId: 'p2', totalFactura, numeroFactura: '7', fechaFactura: '2026-12-30T00:00:00.000Z' });
+
+    it('la factura sin gasto queda señalada y en su día', () => {
+        const d = detalleDe(salidas([gasto], [factura(80000)]), 'Proveedores', '2026-12-30', '2026-12-30');
+        expect(d.map((p) => [p.id, p.soloFactura, p.fecha])).toEqual([['r1', true, '2026-12-30'], ['g1', false, '2026-12-30']]);
+    });
+
+    it('marca dos pagos iguales al mismo proveedor', () => {
+        const d = detalleDe(salidas([gasto, { ...gasto, id: 'g2', fecha: '2026-12-29' }], []), 'Proveedores', '2026-12-30', '2026-12-30');
+        expect(d[0].repetido).toBe(true);
     });
 });

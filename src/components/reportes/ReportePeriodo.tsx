@@ -8,7 +8,7 @@ import { getVentasDiarias } from '@/lib/finanzas-personales';
 import { getBovedas } from '@/lib/boveda-store';
 import { irARegistrarAtrasado } from '@/lib/atrasado';
 import { hoyLocal } from '@/lib/fecha-local';
-import { inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
+import { detalleDe, inicioDe, pagadoPorCaja, reportePeriodo, ritmo, salidas, salidasDeCaja, type Periodo } from '@/lib/reporte-periodo';
 
 const PERIODOS: [Periodo, string][] = [['dia', 'Día'], ['semana', 'Semana'], ['quincena', 'Quincena'], ['tres', '3 semanas'], ['mes', 'Mes']];
 const corta = (f: string) => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
@@ -17,11 +17,13 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
     const hoy = hoyLocal();
     const [periodo, setPeriodo] = useState<Periodo>('semana');
     const [hasta, setHasta] = useState(hoyLocal);
-    const [datos, setDatos] = useState<{ ventas: Map<number, number>; pagos: ReturnType<typeof salidas> } | null>(null);
+    const [datos, setDatos] = useState<{ ventas: Map<number, number>; pagos: ReturnType<typeof salidas>; nombres: Map<string, string> } | null>(null);
+    const [abierto, setAbierto] = useState('');
 
     const cargar = useCallback(() => {
-        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllSesionesCaja(), db.getAllVentas()])
-            .then(([g, r, c, v]) => setDatos({
+        Promise.all([db.getAllGastos(), db.getAllRecepciones(), db.getAllSesionesCaja(), db.getAllVentas(), db.getAllProveedores()])
+            .then(([g, r, c, v, prov]) => setDatos({
+                nombres: new Map((prov as { id: string; nombre: string }[]).map((p) => [p.id, p.nombre])),
                 // Venta completa: lo pagado se resta aparte.
                 ventas: ventasReales(c as never, conSalidas(getVentasDiarias()), v as never),
                 pagos: salidas(g as never, r as never),
@@ -74,7 +76,26 @@ export function ReportePeriodo({ formatCurrency }: { formatCurrency: (v: number)
                 <div className="space-y-1 font-black tabular-nums">
                     <p className="flex justify-between gap-2"><span>Vendido</span><span className="text-emerald-700 dark:text-emerald-400">{formatCurrency(r.vendido)}</span></p>
                     {r.grupos.filter((g) => g.total > 0).map((g) => (
-                        <p key={g.grupo} className="flex justify-between gap-2 text-sm font-bold pl-3"><span>{g.grupo}</span><span>{formatCurrency(g.total)}</span></p>
+                        <div key={g.grupo}>
+                            <button type="button" aria-expanded={abierto === g.grupo} onClick={() => setAbierto(abierto === g.grupo ? '' : g.grupo)}
+                                className="w-full flex justify-between gap-2 py-1.5 text-sm font-bold pl-3 text-left">
+                                <span>{abierto === g.grupo ? '▾' : '▸'} {g.grupo} <span className="text-xs underline">ver cuáles</span></span><span>{formatCurrency(g.total)}</span>
+                            </button>
+                            {abierto === g.grupo && (
+                                <ul className="ml-3 mb-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-2 text-xs font-bold" data-detalle-pagado>
+                                    {detalleDe(datos.pagos, g.grupo, desde, hasta).map((p) => (
+                                        <li key={p.id}>
+                                            <p className="flex justify-between gap-2 text-sm">
+                                                <span>{corta(p.fecha)} · {datos.nombres.get(p.proveedorId) || p.detalle || 'Sin nombre'}</span><span>{formatCurrency(p.monto)}</span>
+                                            </p>
+                                            {datos.nombres.has(p.proveedorId) && p.detalle && <p className="font-medium break-words">{p.detalle}</p>}
+                                            {p.soloFactura && <p className="text-amber-700 dark:text-amber-400">Viene de «Entrada de Mercancía»: no tiene gasto anotado ni salió de ninguna caja.</p>}
+                                            {p.repetido && <p className="text-red-700 dark:text-red-400">Ojo: hay otro igual cerca. Puede estar dos veces.</p>}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
                     ))}
                     <p className="flex justify-between gap-2"><span>Se pagó</span><span>{formatCurrency(r.pagado)}</span></p>
                     <p className="flex justify-between gap-2 border-t-2 border-slate-200 dark:border-slate-700 pt-1 text-lg">

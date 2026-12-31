@@ -202,7 +202,8 @@ export function pagosDeProveedores(
         .filter((g) => estaPagado(g) && g.proveedorId && !['Arriendo', 'Servicios', 'Familia', 'Nómina'].includes(g.categoria || ''))
         .map((g) => ({ id: g.id, origen: 'gasto', proveedorId: g.proveedorId as string, monto: Number(g.monto) || 0, fecha: g.fecha, estado: 'pagado', editable: !g.cajaId && g.metadata?.origenTipo !== 'pos' }));
     for (const r of recepciones) {
-        const fecha = r.fechaFactura || r.fechaRecepcion;
+        // La fecha de factura se guarda a medianoche UTC: en Colombia se leería un día antes.
+        const fecha = (r.fechaFactura || r.fechaRecepcion)?.replace(/T00:00:00(\.000)?Z$/, '');
         if (!r.proveedorId || !fecha || !(r.totalFactura > 0) || r.metodoPago === 'credito') continue;
         const yaEsta = gastos.some((g) => g.proveedorId === r.proveedorId && (
             g.descripcion === `Compra Mercancía: Factura #${r.numeroFactura}` ||
