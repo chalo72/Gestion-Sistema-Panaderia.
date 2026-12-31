@@ -30,10 +30,19 @@ function grupoDe(g: GastoR): Grupo {
 export function salidas(gastos: GastoR[], recepciones: RecepcionR[]) {
     const deGastos = gastos
         .filter((g) => g.estado !== 'anulado' && g.estado !== 'pendiente')
-        .map((g) => ({ dia: dia(g.fecha), monto: Number(g.monto) || 0, grupo: grupoDe(g), caja: (g as { bovedaId?: string }).bovedaId || '' }));
+        .map((g) => ({
+            dia: dia(g.fecha), monto: Number(g.monto) || 0, grupo: grupoDe(g), caja: (g as { bovedaId?: string }).bovedaId || '',
+            id: g.id, proveedorId: g.proveedorId || '', detalle: g.descripcion || '', soloFactura: false,
+        }));
     const deFacturas = pagosDeProveedores(gastos, recepciones)
         .filter((p) => p.origen === 'recepcion')
-        .map((p) => ({ dia: dia(p.fecha), monto: p.monto, grupo: 'Proveedores' as Grupo, caja: '' }));
+        .map((p) => {
+            const n = recepciones.find((r) => r.id === p.id)?.numeroFactura;
+            return {
+                dia: dia(p.fecha), monto: p.monto, grupo: 'Proveedores' as Grupo, caja: '',
+                id: p.id, proveedorId: p.proveedorId, detalle: n ? `Factura #${n}` : 'Factura sin número', soloFactura: true,
+            };
+        });
     return [...deGastos, ...deFacturas];
 }
 
@@ -58,6 +67,21 @@ export function reportePeriodo(ventas: Map<number, number>, pagos: ReturnType<ty
         diasConVenta: dias.filter((d) => d.vendido > 0).length,
         faltan: dias.filter((d) => d.vendido <= 0).map((d) => d.fecha),
     };
+}
+
+type Salida = ReturnType<typeof salidas>[number];
+
+/** Lo que forma una línea del reporte, lo más grande primero; marca lo que parece anotado dos veces. */
+export function detalleDe(pagos: Salida[], grupo: Grupo, desde: string, hasta: string) {
+    const a = dia(desde), b = dia(hasta);
+    return pagos.filter((p) => p.grupo === grupo && p.dia >= a && p.dia <= b)
+        .sort((x, y) => y.monto - x.monto)
+        .map((p) => ({
+            ...p,
+            fecha: texto(p.dia),
+            repetido: p.monto > 0 && pagos.some((o) => o !== p && o.proveedorId === p.proveedorId && Math.abs(o.monto - p.monto) < 1
+                && Math.abs(o.dia - p.dia) <= (p.proveedorId ? 3 : 0)),
+        }));
 }
 
 /** Cuánto de lo pagado en el periodo se cargó a cada caja («» = no quedó anotada la caja). */
