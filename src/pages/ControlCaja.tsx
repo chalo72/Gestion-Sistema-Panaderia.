@@ -1087,6 +1087,25 @@ export function ControlCaja({
         });
     };
 
+    // Solo cambia la etiqueta del turno; no abre, cierra ni mueve plata.
+    const handleCambiarTurno = async (lista: CajaSesion[], turno: 'Mañana' | 'Tarde') => {
+        const nombres = lista.map(s => getNombreCaja(s)).join(', ');
+        if (!window.confirm(`¿Pasar al turno ${turno}: ${nombres}?`)) return;
+        try {
+            const { supabaseDB } = await import('@/lib/supabase-sync-bridge');
+            for (const s of lista) {
+                const nueva = { ...s, turno } as CajaSesion;
+                await db.updateSesionCaja(nueva as any);
+                supabaseDB.updateSesionCaja(nueva as any).catch(() => {});
+                setSesionesLocales(prev => prev.map(x => x.id === nueva.id ? nueva : x));
+            }
+            window.dispatchEvent(new Event('dp_sesiones_caja_changed'));
+            toast.success(`Turno cambiado a ${turno}`);
+        } catch {
+            toast.error('No se pudo cambiar el turno');
+        }
+    };
+
     const handleGuardarEdicionCuadre = async () => {
         if (!cuadreModal.sesion) return;
         if (!esAdmin) {
@@ -1756,7 +1775,8 @@ export function ControlCaja({
                         {showHistorialMovil && (
                             <div className="space-y-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                                 <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                                 <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                                     {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                                 </button>
@@ -1874,7 +1894,8 @@ export function ControlCaja({
                         {showHistorialMovil && (
                             <div className="space-y-2 px-3 text-left">
                                 <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                                    onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                                 <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                                     {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                                 </button>
@@ -2779,7 +2800,8 @@ export function ControlCaja({
                 <TabsContent value="historial" className="mt-4">
                     <div className="space-y-4">
                         <HistorialCajasDia sesiones={sesionesLocales.length > 0 ? sesionesLocales : sesiones} nombre={getNombreCaja} responsable={getVendedora}
-                            onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)} />
+                            onVer={s => handleAbrirCuadreModal(s, false)} onEditar={s => handleAbrirCuadreModal(s, true)}
+                                    onCambiarTurno={esAdmin ? handleCambiarTurno : undefined} />
                         <button type="button" onClick={() => setVerTodoHistorial(v => !v)} className="text-xs font-black text-slate-500 underline px-1" data-ver-todo>
                             {verTodoHistorial ? 'Ocultar la auditoría de todos los días' : 'Ver auditoría de todos los días (lista completa)'}
                         </button>
