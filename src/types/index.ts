@@ -1350,6 +1350,7 @@ export interface NominaItem {
   totalDescuentos: number;
   valorNeto: number;
   pendientes?: NominaPendiente[];  // deudas que quedaron sin cobrar en esta quincena
+  sinAlcanzar?: { creditoId?: string; concepto: string; monto: number }[]; // no alcanzó el sueldo
   valorBase?: number;              // sueldo de la quincena antes de días extra / días que no vino
   valorDia?: number;               // lo que se paga por un día (por defecto salario ÷ 30)
   diasMenos?: number;              // días que NO vino (se restan)

@@ -19,6 +19,7 @@ import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
 import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, montoQueSeSuma, type DiaReemplazo } from '@/lib/dias-reemplazo';
 import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
+import { repartirSueldo, notaFaltante, faltanteAnterior } from '@/lib/nomina-sobregiro';
 import { cargarDespachosLocal, cargarDesdeNube, guardarDespachos, comisionEnRango, mezclarPorId, type Despacho } from '@/lib/rutas-reparto';
 import { dbNube } from '@/lib/nube-kv';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
@@ -199,9 +200,28 @@ const montoACobrar = (c: CreditoTrabajador, parciales: Record<string, number>): 
   if (typeof manual === 'number' && manual > 0) return Math.min(manual, c.saldo);
   if (!c.descontarDeSalario) return 0;
   const cuota = esConsumoProductos(c) ? 0 : cuotaDe(c);
-  if (cuota > 0) return Math.min(c.saldo, cuota);
+  // Si la vez pasada no alcanzó el sueldo, la cuota lleva también lo que faltó
+  if (cuota > 0) return Math.min(c.saldo, cuota + faltanteAnterior(c.pagos).monto);
   return Math.min(c.saldo, c.monto > 0 ? c.monto : c.saldo);
 };
+
+/** Lo que no alcanzó a cobrarse del sueldo y pasa a la otra quincena, con su origen. */
+function NoAlcanzo({ item, formatCurrency }: { item: NominaItem; formatCurrency: (n: number) => string }) {
+  if (!item.sinAlcanzar?.length) return null;
+  return (
+    <div className="rounded-lg border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 space-y-1 text-xs text-amber-900 dark:text-amber-200" data-no-alcanzo>
+      <p className="flex justify-between gap-2 font-black text-sm">
+        <span>No alcanzó el sueldo. Queda debiendo para la otra quincena</span>
+        <span className="shrink-0">{formatCurrency(item.sinAlcanzar.reduce((s, f) => s + f.monto, 0))}</span>
+      </p>
+      {item.sinAlcanzar.map((f, i) => (
+        <p key={i} className="flex justify-between gap-2 font-semibold">
+          <span className="break-words min-w-0">De: {f.concepto}</span><span className="shrink-0">{formatCurrency(f.monto)}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 // ── Asistencia por día (control de turno + marcas manuales + horario habitual) ──
 interface DiaInfo {
@@ -768,14 +788,16 @@ export default function Nomina({
       const credActivos = creditosTrabajadores.filter(
         c => c.trabajadorId === t.id && c.estado === 'activo' && c.saldo > 0 && entraEnEstaNomina(c)
       );
-      const descuentos = credActivos
+      const descuentos = [...credActivos]
+        .sort((a, b) => fechaDeCredito(a).localeCompare(fechaDeCredito(b))) // lo más viejo se cobra primero
         .map(c => {
-          const monto = montoACobrar(c, parciales);
+          const antes = faltanteAnterior(c.pagos);
+          const nombre = c.descripcion || (esConsumoProductos(c) ? 'Consumo' : 'Préstamo');
           return {
-            concepto: c.descripcion || (esConsumoProductos(c) ? 'Consumo' : 'Préstamo'),
-            monto,
+            concepto: antes.monto > 0 ? `${nombre} (quedó debiendo ${formatCurrency(antes.monto)} de la ${antes.quincena})` : nombre,
+            monto: montoACobrar(c, parciales),
             creditoId: c.id,
-            saldoRestante: Math.max(0, c.saldo - monto),
+            saldo: c.saldo,
           };
         })
         .filter(d => d.monto > 0);
@@ -787,14 +809,20 @@ export default function Nomina({
       const descuentosConExtra = comision.anticipos > 0
         ? [...descuentosConExtraBase, { concepto: 'Comisión de rutas ya pagada (anticipos)', monto: comision.anticipos }]
         : descuentosConExtraBase;
+      // Se cobra solo hasta donde alcanza el sueldo; lo demás queda debiendo
+      const repartidos = repartirSueldo(valorBruto, descuentosConExtra as { concepto: string; monto: number; creditoId?: string; saldo?: number }[]);
+      const sinAlcanzar = repartidos.filter(d => d.faltante > 0)
+        .map(d => ({ creditoId: d.creditoId, concepto: d.concepto, monto: d.faltante }));
+      const cobrados = repartidos.filter(d => d.monto > 0).map(({ faltante: _f, saldo, ...d }) =>
+        d.creditoId ? { ...d, saldoRestante: Math.max(0, (saldo ?? 0) - d.monto) } : d);
       const pendientes = credActivos
         .map(c => ({
           creditoId: c.id,
           concepto: c.descripcion || (esConsumoProductos(c) ? 'Consumo' : 'Préstamo'),
-          saldo: Math.max(0, c.saldo - montoACobrar(c, parciales)),
+          saldo: Math.max(0, c.saldo - (cobrados.find(d => d.creditoId === c.id)?.monto ?? 0)),
         }))
-        .filter(p => p.saldo > 0);
-      const totalDescuentos = descuentosConExtra.reduce((s, d) => s + d.monto, 0);
+        .filter(p => p.saldo > 0 && p.saldo !== sinAlcanzar.find(f => f.creditoId === p.creditoId)?.monto); // no repetir lo que ya sale abajo
+      const totalDescuentos = cobrados.reduce((s, d) => s + d.monto, 0);
       return {
         pendientes,
         valorBase: valorBrutoCalculado, valorDia,
@@ -805,7 +833,8 @@ export default function Nomina({
         ...(comision.rutas > 0 ? { comisionRutas: { rutas: comision.rutas, ganado: comision.ganado, anticipos: comision.anticipos, idsPorCerrar: comision.idsPorCerrar } } : {}),
         trabajadorId: t.id, trabajadorNombre: t.nombre, salarioBase: t.salarioBase,
         diasTrabajados, totalDiasPeriodo: diasPeriodo.length, valorBruto,
-        descuentos: descuentosConExtra, totalDescuentos, valorNeto: Math.max(0, valorBruto - totalDescuentos),
+        ...(sinAlcanzar.length > 0 ? { sinAlcanzar } : {}),
+        descuentos: cobrados, totalDescuentos, valorNeto: Math.max(0, valorBruto - totalDescuentos),
         _totalMins: totalMins,
         _diasFaltados: diasFaltados,
       };
@@ -1101,20 +1130,25 @@ export default function Nomina({
         for (const cred of credsDeEsta) {
           const desc = item.descuentos.find(d => d.creditoId === cred.id);
           const monto = desc?.monto || 0;
+          const faltante = item.sinAlcanzar?.find(f => f.creditoId === cred.id)?.monto || 0;
           const esPrestamo = !esConsumoProductos(cred);
-          if (!esPrestamo && monto <= 0) continue;
-          if (esPrestamo && monto <= 0 && parciales[cred.id] !== 0 && cuotaDe(cred) <= 0) continue;
-          const nota = monto > 0
-            ? `Cuota cobrada · ${etiquetaQuincena}`
-            : `No se cobró cuota · ${etiquetaQuincena}`;
+          if (!esPrestamo && monto <= 0 && faltante <= 0) continue;
+          if (esPrestamo && monto <= 0 && faltante <= 0 && parciales[cred.id] !== 0 && cuotaDe(cred) <= 0) continue;
+          const nota = faltante > 0
+            ? notaFaltante(faltante, etiquetaQuincena)
+            : monto > 0
+              ? `Cuota cobrada · ${etiquetaQuincena}`
+              : `No se cobró cuota · ${etiquetaQuincena}`;
           const movimiento: PagoCredito = {
             id: crypto.randomUUID(), creditoId: cred.id, monto, fecha: fechaHoy,
             metodoPago: 'descuento_nomina', nota, cobrada: monto > 0,
-            // No se cobró: queda pospuesto, con fecha, para la quincena siguiente (2026-11-18)
-            ...(monto > 0 ? {} : { posponerHasta: siguienteInicio }),
+            // No se cobró (o no todo): pasa, con fecha, a la quincena siguiente (2026-11-18)
+            ...(monto > 0 && faltante <= 0 ? {} : { posponerHasta: siguienteInicio }),
           };
           const evento = nuevoEvento(monto > 0 ? 'cobrado' : 'pospuesto',
-            monto > 0
+            faltante > 0
+              ? `No alcanzó el sueldo en ${etiquetaQuincena}: se cobró ${formatCurrency(monto)} y quedó debiendo ${formatCurrency(faltante)} para la otra quincena`
+              : monto > 0
               ? `Cobrado ${formatCurrency(monto)} en la nómina ${etiquetaQuincena}${cobrarAhora.has(cred.id) ? ' (era de una quincena anterior)' : ''}`
               : `No se cobró en ${etiquetaQuincena}: pasa a la quincena siguiente`);
           const nuevoSaldo = Math.max(0, cred.saldo - monto);
@@ -1125,6 +1159,17 @@ export default function Nomina({
             saldo: nuevoSaldo,
             estado: nuevoSaldo <= 0 ? 'descontado' : 'activo',
             pagos: pagosConCuota({ ...cred, pagos: [...pagosSinMetaCuota(cred), movimiento] }, cuota),
+          });
+        }
+        // Cobro adicional o anticipo que no alcanzó: no tenía deuda anotada, se anota ahora
+        for (const f of (item.sinAlcanzar ?? []).filter(x => !x.creditoId)) {
+          await onAddCreditoTrabajador({
+            trabajadorId: item.trabajadorId, trabajadorNombre: item.trabajadorNombre,
+            descripcion: `${f.concepto} (no alcanzó el sueldo en la ${etiquetaQuincena})`,
+            monto: f.monto, saldo: f.monto, tipo: 'prestamo', descontarDeSalario: true, estado: 'activo',
+            fecha: rango.fin, items: [], usuarioId: 'nomina',
+            pagos: [{ id: crypto.randomUUID(), creditoId: '', monto: 0, fecha: fechaHoy, metodoPago: 'descuento_nomina',
+              nota: notaFaltante(f.monto, etiquetaQuincena), cobrada: false, posponerHasta: siguienteInicio }],
           });
         }
         const { _totalMins, _pagado, ...limpio } = item;
@@ -1178,7 +1223,7 @@ export default function Nomina({
 
       // Limpia las elecciones de cobro de los créditos ya procesados (no arrastrarlas a la próxima quincena)
       const idsCreditos = new Set(guardados.flatMap(g => g.descuentos.map(d => d.creditoId)).filter(Boolean) as string[]);
-      const idsPend = new Set(guardados.flatMap(g => (g.pendientes ?? []).map(p => p.creditoId)).filter(Boolean) as string[]);
+      const idsPend = new Set(guardados.flatMap(g => [...(g.pendientes ?? []), ...(g.sinAlcanzar ?? [])].map(p => p.creditoId)).filter(Boolean) as string[]);
       setParciales(prev => {
         const p = { ...prev };
         idsCreditos.forEach(id => delete p[id]);
@@ -1200,7 +1245,7 @@ export default function Nomina({
   }, [itemsDelPago, periodo, mes, año, rango, obsText, nominaExistente, creditosTrabajadores, trabajadoresActivos,
       onAddAsistencia, diasVino, horasHabituales, asistenciaMap, diasPeriodo, hoyLocal,
       onAddNomina, onUpdateNomina, onAddGasto, onUpdateCreditoTrabajador, formatCurrency, parciales,
-      partesFondo, usuario, entraEnEstaNomina, siguienteInicio]);
+      partesFondo, usuario, entraEnEstaNomina, siguienteInicio, onAddCreditoTrabajador]);
 
   // Posponer un crédito: no se cobra en esta quincena, pasa a la siguiente con su motivo (2026-11-18)
   const posponerCredito = useCallback(async (c: CreditoTrabajador, motivo: string) => {
@@ -1442,6 +1487,7 @@ export default function Nomina({
       <tr><td style="padding:8px;font-weight:900">Le pagamos</td><td style="padding:8px;text-align:right;font-weight:900;font-size:18px">${formatCurrency(item.valorNeto)}</td></tr>
     </table>
     ${(item.origenesPago?.length ?? 0) > 0 ? `<p style="font-size:14px;font-weight:700">Salió de: ${escapeHtml(item.origenesPago!.map(p => p.nombre + ' ' + formatCurrency(p.monto)).join(' · '))}</p>` : ''}
+    ${(item.sinAlcanzar?.length ?? 0) > 0 ? `<p style="font-weight:700">No alcanzó el sueldo. Queda debiendo para la otra quincena:<br>${item.sinAlcanzar!.map(f => `${escapeHtml(f.concepto)}: ${formatCurrency(f.monto)}`).join('<br>')}</p>` : ''}
     ${(item.pendientes?.length ?? 0) > 0 ? `<p>Quedó pendiente: ${formatCurrency(item.pendientes!.reduce((s, p) => s + p.saldo, 0))}</p>` : ''}
     </body></html>`;
     const win = window.open('', '_blank');
@@ -2404,6 +2450,7 @@ export default function Nomina({
                           <span>Total créditos y préstamos</span><span>-{formatCurrency(item.totalDescuentos)}</span>
                         </div>
                       )}
+                      <NoAlcanzo item={item} formatCurrency={formatCurrency} />
                       {(item.pendientes ?? []).map((p, idx) => (
                         <div key={idx} className="flex justify-between text-amber-600 dark:text-amber-400 text-xs">
                           <span className="break-words min-w-0 pr-2">Después de esta quincena todavía debe: {p.concepto}</span>
@@ -2481,7 +2528,7 @@ export default function Nomina({
                 </button>
                 {sel && !sel._pagado ? (
                   <button onClick={() => { setPagoObjetivo(sel.trabajadorId); setObsModal(true); }}
-                    disabled={pagando || sel.valorNeto <= 0}
+                    disabled={pagando || (sel.valorNeto <= 0 && sel.descuentos.length === 0 && !sel.sinAlcanzar)}
                     className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-black text-base shadow-lg shadow-violet-600/30 transition-all active:scale-95 disabled:opacity-40">
                     <Wallet className="w-5 h-5" />
                     {pagando ? 'Guardando…' : `GUARDAR PAGO DE ${sel.trabajadorNombre.toUpperCase()} · ${formatCurrency(sel.valorNeto)}`}
@@ -2498,7 +2545,7 @@ export default function Nomina({
                   </button>
                 ) : (
                   <button onClick={() => { setPagoObjetivo('todos'); setObsModal(true); }}
-                    disabled={pagando || totalNeto <= 0}
+                    disabled={pagando || (totalNeto <= 0 && totalDescuentos <= 0)}
                     className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-white dark:bg-gray-900 border-2 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 font-black text-sm active:scale-95 disabled:opacity-40">
                     <Wallet className="w-4 h-4" />
                     Pagar a todas las pendientes ({itemsPorPagar.length}) · {formatCurrency(totalNeto)}
@@ -3023,6 +3070,7 @@ export default function Nomina({
                         </div>
                       </div>
                     )}
+                    <NoAlcanzo item={item} formatCurrency={formatCurrency} />
                     {(item.pendientes?.length ?? 0) > 0 && (
                       <div className="mt-1 pt-1 border-t border-dashed border-amber-200 dark:border-amber-800 space-y-1">
                         <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Quedó pendiente (no se cobró)</p>
