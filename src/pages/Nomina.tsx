@@ -1438,6 +1438,7 @@ export default function Nomina({
       ${(item.diasReemplazo ?? []).filter(r => r.extra > 0).map(r => `<tr><td style="padding:6px 8px;color:#047857;font-weight:700">${escapeHtml(`${r.fecha.slice(8, 10)}/${r.fecha.slice(5, 7)} · ${r.motivo} (aparte de su día normal)`)}</td><td style="padding:6px 8px;text-align:right;color:#047857;font-weight:700">+${formatCurrency(r.extra)}</td></tr>`).join('')}
       <tr><td style="padding:6px 8px">Sueldo a recibir</td><td style="padding:6px 8px;text-align:right">${formatCurrency(item.valorBruto)}</td></tr>
       ${descs}
+      ${item.descuentos.length > 0 ? `<tr><td style="padding:6px 8px;font-weight:700;border-bottom:2px solid #020617">Total créditos y préstamos</td><td style="padding:6px 8px;text-align:right;font-weight:700;color:#b91c1c;border-bottom:2px solid #020617">-${formatCurrency(item.totalDescuentos)}</td></tr>` : ''}
       <tr><td style="padding:8px;font-weight:900">Le pagamos</td><td style="padding:8px;text-align:right;font-weight:900;font-size:18px">${formatCurrency(item.valorNeto)}</td></tr>
     </table>
     ${(item.origenesPago?.length ?? 0) > 0 ? `<p style="font-size:14px;font-weight:700">Salió de: ${escapeHtml(item.origenesPago!.map(p => p.nombre + ' ' + formatCurrency(p.monto)).join(' · '))}</p>` : ''}
@@ -2398,6 +2399,11 @@ export default function Nomina({
                           <span className="font-semibold shrink-0">-{formatCurrency(d.monto)}</span>
                         </div>
                       ))}
+                      {item.descuentos.length > 0 && (
+                        <div className="flex justify-between gap-2 border-t border-dashed border-rose-300 dark:border-rose-800 pt-1 font-black text-rose-700 dark:text-rose-300" data-total-creditos>
+                          <span>Total créditos y préstamos</span><span>-{formatCurrency(item.totalDescuentos)}</span>
+                        </div>
+                      )}
                       {(item.pendientes ?? []).map((p, idx) => (
                         <div key={idx} className="flex justify-between text-amber-600 dark:text-amber-400 text-xs">
                           <span className="break-words min-w-0 pr-2">Después de esta quincena todavía debe: {p.concepto}</span>
@@ -2428,7 +2434,7 @@ export default function Nomina({
                   </p>
                   <div className="grid grid-cols-3 gap-4 text-center">
                     <div><p className="text-xs text-violet-600 dark:text-violet-400 font-semibold uppercase tracking-wide mb-1">Sueldo</p><p className="font-black text-gray-900 dark:text-white">{formatCurrency(sel.valorBruto)}</p></div>
-                    <div><p className="text-xs text-rose-600 dark:text-rose-400 font-semibold uppercase tracking-wide mb-1">Descuento</p><p className="font-black text-rose-600 dark:text-rose-400">-{formatCurrency(sel.totalDescuentos)}</p></div>
+                    <div><p className="text-xs text-rose-600 dark:text-rose-400 font-semibold uppercase tracking-wide mb-1">Créditos y préstamos</p><p className="font-black text-rose-600 dark:text-rose-400">-{formatCurrency(sel.totalDescuentos)}</p></div>
                     <div><p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold uppercase tracking-wide mb-1">TOTAL A PAGAR</p><p className="font-black text-emerald-600 dark:text-emerald-400 text-xl">{formatCurrency(sel.valorNeto)}</p></div>
                   </div>
                   {selPendiente > 0 && (
@@ -3013,7 +3019,7 @@ export default function Nomina({
                           </div>
                         ))}
                         <div className="flex items-center justify-between text-xs font-bold text-rose-700 dark:text-rose-300 pt-0.5">
-                          <span>Total descuentos</span><span>-{formatCurrency(item.totalDescuentos)}</span>
+                          <span>Total créditos y préstamos</span><span>-{formatCurrency(item.totalDescuentos)}</span>
                         </div>
                       </div>
                     )}
