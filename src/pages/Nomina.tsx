@@ -19,7 +19,7 @@ import { useCan } from '@/contexts/AuthContext';
 import { db } from '@/lib/database';
 import { CLAVE_REEMPLAZOS, RESPALDO_REEMPLAZOS, leerReemplazos, guardarReemplazosLocal, esReemplazoValido, reemplazosDeQuincena, totalReemplazos, montoQueSeSuma, type DiaReemplazo } from '@/lib/dias-reemplazo';
 import { DiasReemplazo } from '@/components/nomina/DiasReemplazo';
-import { repartirSueldo, notaFaltante, faltanteAnterior } from '@/lib/nomina-sobregiro';
+import { repartirSueldo, notaFaltante, faltanteAnterior, textoNota } from '@/lib/nomina-sobregiro';
 import { cargarDespachosLocal, cargarDesdeNube, guardarDespachos, comisionEnRango, mezclarPorId, type Despacho } from '@/lib/rutas-reparto';
 import { dbNube } from '@/lib/nube-kv';
 import { getBovedas, addMovimientoBoveda } from '@/lib/boveda-store';
@@ -326,7 +326,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
   const infoCredito = (
     <div className="space-y-1">
       <OrigenCredito c={c} />
-      {pospuesto && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Viene pospuesto: {pospuesto.nota}</p>}
+      {pospuesto && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Viene pospuesto: {textoNota(pospuesto.nota)}</p>}
       <HistorialCredito c={c} />
       {!estaPageada && onPosponer && <PosponerCredito onPosponer={onPosponer} />}
     </div>
@@ -395,7 +395,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
             <ul className="max-h-32 overflow-auto space-y-0.5">
               {[...movimientos].reverse().map(p => (
                 <li key={p.id} className={`flex justify-between gap-2 text-[11px] ${(Number(p.monto) || 0) > 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                  <span className="break-words min-w-0">{p.nota || p.fecha}</span>
+                  <span className="break-words min-w-0">{textoNota(p.nota) || p.fecha}</span>
                   <span className="font-bold shrink-0">{(Number(p.monto) || 0) > 0 ? `-${formatCurrency(p.monto)}` : 'No se cobró'}</span>
                 </li>
               ))}
@@ -482,7 +482,7 @@ function CreditCard({ c, parciales, setParciales, estaPageada, descuentoGuardado
             <ul className="max-h-28 overflow-auto space-y-0.5 border-t border-black/5 pt-1">
               {[...movimientos].reverse().slice(0, 8).map(p => (
                 <li key={p.id} className={`flex justify-between gap-2 text-[11px] ${(Number(p.monto) || 0) > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
-                  <span className="break-words min-w-0">{p.nota || p.fecha}</span>
+                  <span className="break-words min-w-0">{textoNota(p.nota) || p.fecha}</span>
                   <span className="font-bold shrink-0">{(Number(p.monto) || 0) > 0 ? `-${formatCurrency(p.monto)}` : 'No se cobró'}</span>
                 </li>
               ))}
@@ -650,7 +650,7 @@ export default function Nomina({
 
   // ── Período nav ────────────────────────────────────────────────────────
   function limpiarEdicionesDeDias() {
-    setAjustes({}); setDiasMenos({}); setDiasExtra({}); setValorDiaEdit({}); setDiasVino({}); setDiasDoble({}); setMarcandoDoble(null); setExpandedWorker(null); setCobrarAhora(new Set());
+    setAjustes({}); setDiasMenos({}); setDiasExtra({}); setValorDiaEdit({}); setDiasVino({}); setDiasDoble({}); setMarcandoDoble(null); setExpandedWorker(null); setCobrarAhora(new Set()); setCobroExtra({});
   }
   function anteriorQuincena() {
     limpiarEdicionesDeDias();
@@ -813,8 +813,10 @@ export default function Nomina({
       const repartidos = repartirSueldo(valorBruto, descuentosConExtra as { concepto: string; monto: number; creditoId?: string; saldo?: number }[]);
       const sinAlcanzar = repartidos.filter(d => d.faltante > 0)
         .map(d => ({ creditoId: d.creditoId, concepto: d.concepto, monto: d.faltante }));
-      const cobrados = repartidos.filter(d => d.monto > 0).map(({ faltante: _f, saldo, ...d }) =>
-        d.creditoId ? { ...d, saldoRestante: Math.max(0, (saldo ?? 0) - d.monto) } : d);
+      const cobrados = repartidos.filter(d => d.monto > 0).map(d => ({
+        concepto: d.concepto, monto: d.monto,
+        ...(d.creditoId ? { creditoId: d.creditoId, saldoRestante: Math.max(0, (d.saldo ?? 0) - d.monto) } : {}),
+      }));
       const pendientes = credActivos
         .map(c => ({
           creditoId: c.id,
@@ -1237,6 +1239,8 @@ export default function Nomina({
       };
       setAjustes(sinPagadas); setDiasMenos(sinPagadas); setDiasExtra(sinPagadas); setValorDiaEdit(sinPagadas);
       setDiasVino(prev => { const p = { ...prev }; guardados.forEach(g => delete p[g.trabajadorId]); return p; });
+      // El cobro adicional ya quedó cobrado o anotado: no volver a cobrarlo
+      setCobroExtra(prev => { const p = { ...prev }; guardados.forEach(g => delete p[g.trabajadorId]); return p; });
       const nombres = guardados.map(g => g.trabajadorNombre).join(', ');
       toast.success(`¡Pago guardado! ${nombres}: ${formatCurrency(guardados.reduce((s, g) => s + g.valorNeto, 0))}. Míralo en "Historial"; lo no cobrado queda en "Deudas".`);
       setObsModal(false); setObsText(''); setFondosElegidos([]);

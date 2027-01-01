@@ -35,3 +35,10 @@ export function faltanteAnterior(pagos: unknown): { monto: number; quincena: str
   const [monto, quincena = ''] = nota.slice(MARCA.length).split('|');
   return { monto: Number(monto) || 0, quincena };
 }
+
+/** La nota del movimiento en palabras, para mostrarla en pantalla. */
+export function textoNota(nota?: string): string {
+  if (!nota?.startsWith(MARCA)) return nota ?? '';
+  const [monto, quincena = ''] = nota.slice(MARCA.length).split('|');
+  return `No alcanzó el sueldo: faltaron $${(Number(monto) || 0).toLocaleString('es-CO')} de la ${quincena}`;
+}
